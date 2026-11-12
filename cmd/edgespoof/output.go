@@ -77,6 +77,25 @@ func printLookupWarning(err error) {
 	printLabeled(errOut.yellow, "! Warning:", "Partial DNS lookup: "+err.Error())
 }
 
+func printOverrideWarning(domain string, lines []hosts.Line) {
+	if len(lines) == 0 {
+		return
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s also appears outside the edgespoof block. These lines may override the pin:", domain)
+
+	for _, line := range lines {
+		fmt.Fprintf(&b, "\nline %d: %s", line.Number, line.Text)
+	}
+
+	printLabeled(errOut.yellow, "! Warning:", b.String())
+}
+
+func printOverrideCheckWarning(err error) {
+	printLabeled(errOut.yellow, "! Warning:", "Hosts file updated, but override check failed: "+err.Error())
+}
+
 func printDomainNotFound(domain string) {
 	fmt.Printf("%s!%s Domain %s was not found in the active edgespoof block.\n", out.yellow, out.reset, domain)
 }

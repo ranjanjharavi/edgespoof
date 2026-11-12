@@ -211,6 +211,37 @@ func TestManagerBrokenBlockLeavesFileAlone(t *testing.T) {
 	}
 }
 
+// Lines after the block shift when the block grows
+func TestManagerUnmanaged(t *testing.T) {
+	content := originalHosts +
+		"1.1.1.1 example.com\n" +
+		FenceStart + "\n" +
+		FenceEnd + "\n" +
+		"2.2.2.2 example.com\n"
+	mgr := newTestManager(t, content, 0644)
+	mustUpsert(t, mgr, Entry{Domain: "example.com", IPv4: "1.2.3.4", IPv6: "2606:4700::1"})
+
+	got, err := mgr.Unmanaged("example.com")
+	if err != nil {
+		t.Fatalf("Unmanaged error: %v", err)
+	}
+	want := []Line{
+		{Number: 3, Text: "1.1.1.1 example.com"},
+		{Number: 8, Text: "2.2.2.2 example.com"},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("Unmanaged\n got %+v\nwant %+v", got, want)
+	}
+}
+
+func TestManagerUnmanagedBrokenBlock(t *testing.T) {
+	mgr := newTestManager(t, originalHosts+FenceStart+"\n", 0644)
+
+	if _, err := mgr.Unmanaged("example.com"); err == nil {
+		t.Error("Unmanaged error = nil, want missing end marker error")
+	}
+}
+
 func TestManagerMissingFile(t *testing.T) {
 	mgr := NewManager(filepath.Join(t.TempDir(), "missing"))
 

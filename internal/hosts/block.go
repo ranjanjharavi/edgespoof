@@ -147,6 +147,46 @@ func parseCommentMetadata(rawComment string, ent *Entry) {
 	}
 }
 
+// Expects valid block markers. Line numbers start at 1
+func unmanagedLines(raw, domain string) []Line {
+	var found []Line
+	inBlock := false
+
+	for i, line := range contentLines(raw) {
+		trimmed := strings.TrimSpace(line)
+		switch trimmed {
+		case FenceStart:
+			inBlock = true
+			continue
+		case FenceEnd:
+			inBlock = false
+			continue
+		}
+
+		if inBlock || !mapsDomain(trimmed, domain) {
+			continue
+		}
+		found = append(found, Line{Number: i + 1, Text: trimmed})
+	}
+	return found
+}
+
+// Any hostname after the IP counts. Aliases included
+func mapsDomain(line, domain string) bool {
+	hostPart, _, _ := strings.Cut(line, "#")
+	fields := strings.Fields(hostPart)
+	if len(fields) < 2 {
+		return false
+	}
+
+	for _, name := range fields[1:] {
+		if strings.EqualFold(name, domain) {
+			return true
+		}
+	}
+	return false
+}
+
 func formatFileContent(sections fileSections, entries []Entry) string {
 	if len(entries) == 0 {
 		return sections.before + sections.after

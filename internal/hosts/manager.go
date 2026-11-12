@@ -21,6 +21,12 @@ type Entry struct {
 	UpdatedAt   string
 }
 
+// Line is a hosts file line outside the managed block
+type Line struct {
+	Number int
+	Text   string
+}
+
 // NewManager uses /etc/hosts when path is empty
 func NewManager(path string) *Manager {
 	if path == "" {
@@ -44,6 +50,21 @@ func (m *Manager) List() ([]Entry, error) {
 	lines := contentLines(sections.block)
 	entries := parseEntries(lines)
 	return entries, nil
+}
+
+// Unmanaged returns lines outside the managed block that map domain.
+// These lines can override a pin
+func (m *Manager) Unmanaged(domain string) ([]Line, error) {
+	content, err := os.ReadFile(m.Path)
+	if err != nil {
+		return nil, err
+	}
+
+	raw := string(content)
+	if _, err := parseFileContent(raw); err != nil {
+		return nil, err
+	}
+	return unmanagedLines(raw, domain), nil
 }
 
 func upsertEntry(entries []Entry, incoming Entry) []Entry {

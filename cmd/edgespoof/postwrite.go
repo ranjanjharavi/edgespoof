@@ -1,6 +1,9 @@
 package main
 
-import "github.com/ranjanjharavi/edgespoof/internal/system"
+import (
+	"github.com/ranjanjharavi/edgespoof/internal/hosts"
+	"github.com/ranjanjharavi/edgespoof/internal/system"
+)
 
 func reportHostsUpdate(message string, customHosts bool) {
 	printSuccess(message)
@@ -14,4 +17,16 @@ func reportHostsUpdate(message string, customHosts bool) {
 	}
 
 	printSuccess("Flushed OS DNS cache")
+}
+
+// Runs after the write. Line numbers match the saved file
+func reportUnmanaged(mgr *hosts.Manager, domain string) {
+	lines, err := mgr.Unmanaged(domain)
+	if err != nil {
+		printOverrideCheckWarning(err)
+		return
+	}
+	if len(lines) > 0 {
+		printOverrideWarning(domain, lines)
+	}
 }

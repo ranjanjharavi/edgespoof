@@ -195,5 +195,6 @@ func runSet(cmd command, mgr *hosts.Manager, customHosts bool) error {
 	}
 
 	reportHostsUpdate("Updated hosts file", customHosts)
+	reportUnmanaged(mgr, res.Domain)
 	return nil
 }

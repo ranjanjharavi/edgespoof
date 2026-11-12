@@ -127,6 +127,50 @@ func TestParseEntries(t *testing.T) {
 	}
 }
 
+func TestUnmanagedLines(t *testing.T) {
+	tests := []struct {
+		name string
+		raw  string
+		want []Line
+	}{
+		{
+			name: "no match",
+			raw:  "127.0.0.1 localhost\n",
+			want: nil,
+		},
+		{
+			name: "matches outside block only",
+			raw: "127.0.0.1 localhost\n" +
+				"1.1.1.1 Example.com\n" +
+				"# 2.2.2.2 example.com\n" +
+				"3.3.3.3 www.example.com\n" +
+				"4.4.4.4 other.com # example.com\n" +
+				FenceStart + "\n" +
+				"5.5.5.5 example.com # edgespoof:target=e1.a.akamaiedge.net|mode=edge|ts=2026-11-07T05:00:00Z\n" +
+				FenceEnd + "\n" +
+				"  6.6.6.6\tfoo.com example.com  \n",
+			want: []Line{
+				{Number: 2, Text: "1.1.1.1 Example.com"},
+				{Number: 9, Text: "6.6.6.6\tfoo.com example.com"},
+			},
+		},
+		{
+			name: "crlf line endings",
+			raw:  "127.0.0.1 localhost\r\n::1 example.com\r\n",
+			want: []Line{{Number: 2, Text: "::1 example.com"}},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := unmanagedLines(tt.raw, "example.com")
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("unmanagedLines\n got %+v\nwant %+v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestFormatFileContentRoundTrip(t *testing.T) {
 	entries := []Entry{
 		{

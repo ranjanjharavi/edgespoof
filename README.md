@@ -89,6 +89,7 @@ Use with `resolve` or `set`, before or after the domain.
 - Entries live between `# --- EDGESPOOF START ---` and `# --- EDGESPOOF END ---`.
 - Edge target, mode, and timestamp live in inline comments.
 - Broken block markers stop reads and writes. Unmanaged text stays intact.
+- `set` warns on lines outside the block that map the same domain. Those lines may win over the pin. Aliases count.
 - A missing final newline gets added before the block. It stays after the block goes.
 - Writes use a synced temporary file and atomic rename. Bind mounts may need a direct write.
 - Writes keep the hosts file mode.
