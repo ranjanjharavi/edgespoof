@@ -107,6 +107,8 @@ func TestParseEntries(t *testing.T) {
 		"malformed-line",
 		"5.6.7.8 other.com",
 		"9.9.9.9 third.com # unrelated comment",
+		"127.0.0.1 myapp.test # edgespoof:target=|mode=manual|ts=2026-11-07T05:00:00Z",
+		"6.6.6.6 odd.com # edgespoof:mode=bogus",
 	}
 	want := []Entry{
 		{
@@ -114,11 +116,14 @@ func TestParseEntries(t *testing.T) {
 			IPv4:        "1.2.3.4",
 			IPv6:        "2606:4700::1",
 			TargetCNAME: "e1.a.akamaiedge-staging.net",
-			Staging:     true,
+			Mode:        ModeStaging,
 			UpdatedAt:   "2026-11-07T05:00:00Z",
 		},
 		{Domain: "other.com", IPv4: "5.6.7.8"},
 		{Domain: "third.com", IPv4: "9.9.9.9"},
+		{Domain: "myapp.test", IPv4: "127.0.0.1", Mode: ModeManual, UpdatedAt: "2026-11-07T05:00:00Z"},
+		// Unknown mode falls back to edge
+		{Domain: "odd.com", IPv4: "6.6.6.6"},
 	}
 
 	got := parseEntries(lines)
@@ -184,11 +189,12 @@ func TestFormatFileContentRoundTrip(t *testing.T) {
 			Domain:      "staging.example.com",
 			IPv4:        "5.6.7.8",
 			TargetCNAME: "e2.a.akamaiedge-staging.net",
-			Staging:     true,
+			Mode:        ModeStaging,
 			V4Only:      true,
 			UpdatedAt:   "2026-11-07T06:00:00Z",
 		},
 		{Domain: "v6.example.com", IPv6: "2606:4700::2"},
+		{Domain: "myapp.test", IPv4: "127.0.0.1", IPv6: "::1", Mode: ModeManual},
 	}
 	original := "127.0.0.1 localhost\n"
 

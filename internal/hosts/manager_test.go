@@ -88,7 +88,7 @@ func TestManagerUpsertReplacesInPlace(t *testing.T) {
 	mgr := newTestManager(t, originalHosts, 0644)
 	first := Entry{Domain: "a.com", IPv4: "1.1.1.1", UpdatedAt: "2026-11-07T05:00:00Z"}
 	second := Entry{Domain: "b.com", IPv4: "2.2.2.2", UpdatedAt: "2026-11-07T05:00:00Z"}
-	replaced := Entry{Domain: "a.com", IPv4: "3.3.3.3", Staging: true, UpdatedAt: "2026-11-07T06:00:00Z"}
+	replaced := Entry{Domain: "a.com", IPv4: "3.3.3.3", Mode: ModeStaging, UpdatedAt: "2026-11-07T06:00:00Z"}
 
 	mustUpsert(t, mgr, first)
 	mustUpsert(t, mgr, second)

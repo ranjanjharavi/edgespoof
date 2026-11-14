@@ -108,6 +108,10 @@ func printRefreshFailure(domain string, err error) {
 	printLabeled(errOut.yellow, "! Warning:", fmt.Sprintf("%s kept current pin: %s", domain, err))
 }
 
+func printNothingToRefresh() {
+	fmt.Printf("%sNo edge or staging pins to refresh.%s\n", out.dim, out.reset)
+}
+
 func printDomainNotFound(domain string) {
 	fmt.Printf("%s!%s Domain %s was not found in the active edgespoof block.\n", out.yellow, out.reset, domain)
 }
@@ -156,14 +160,15 @@ func printEntries(entries []hosts.Entry) {
 	fmt.Fprintln(table, "DOMAIN\tIPv4 (A)\tIPv6 (AAAA)\tEDGE TARGET\tUPDATED\tMODE")
 
 	for _, e := range entries {
-		mode := "edge"
 		modeColor := out.green
-		if e.Staging {
-			mode = "staging"
+		switch e.Mode {
+		case hosts.ModeStaging:
 			modeColor = out.yellow
+		case hosts.ModeManual:
+			modeColor = out.cyan
 		}
 
-		fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s%s%s\n", e.Domain, orDash(e.IPv4), orDash(e.IPv6), orDash(e.TargetCNAME), formatUpdated(e.UpdatedAt), modeColor, mode, out.reset)
+		fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s%s%s\n", e.Domain, orDash(e.IPv4), orDash(e.IPv6), orDash(e.TargetCNAME), formatUpdated(e.UpdatedAt), modeColor, e.Mode, out.reset)
 	}
 
 	table.Flush()
@@ -196,6 +201,8 @@ func printUsage() {
 %sUSAGE:%s
   edgespoof resolve <domain> [-s|--staging] [--v4-only]   Dry-run CNAME & IP resolution
   sudo edgespoof set <domain> [-s|--staging] [--v4-only]  Pin domain to edge/staging IPs in /etc/hosts
+  sudo edgespoof set <domain> --ip <addr> [--ip <addr>]   Pin domain to given IPs. No DNS lookup
+  sudo edgespoof set <domain> --local                     Pin domain to 127.0.0.1 and ::1
   sudo edgespoof unset <domain>                           Remove domain from /etc/hosts
   sudo edgespoof refresh                                  Re-resolve all pinned domains in their stored mode
   edgespoof list                                          List all currently pinned domains
@@ -207,6 +214,8 @@ func printUsage() {
   edgespoof resolve example.com
   sudo edgespoof set example.com
   sudo edgespoof set example.com -s
+  sudo edgespoof set example.com --ip 203.0.113.10
+  sudo edgespoof set myapp.test --local
   sudo edgespoof unset example.com
   sudo edgespoof refresh
 `, out.bold, out.reset, out.cyan, out.reset, out.cyan, out.reset)

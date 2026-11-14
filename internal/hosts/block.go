@@ -140,7 +140,7 @@ func parseCommentMetadata(rawComment string, ent *Entry) {
 		case "target":
 			ent.TargetCNAME = value
 		case "mode":
-			ent.Staging = value == "staging"
+			ent.Mode = parseMode(value)
 		case "ts":
 			ent.UpdatedAt = value
 		case "v4only":
@@ -199,15 +199,10 @@ func formatFileContent(sections fileSections, entries []Entry) string {
 	block.WriteString(sections.newline)
 
 	for _, entry := range entries {
-		mode := "edge"
-		if entry.Staging {
-			mode = "staging"
-		}
-
 		meta := fmt.Sprintf(
 			"# edgespoof:target=%s|mode=%s|ts=%s",
 			entry.TargetCNAME,
-			mode,
+			entry.Mode,
 			entry.UpdatedAt,
 		)
 		// Written only when set. Older lines stay unchanged

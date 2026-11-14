@@ -27,6 +27,10 @@ func TestParseCommand(t *testing.T) {
 		{"flags after domain", []string{"set", "example.com", "-s", "--v4-only"}, command{name: "set", domain: "example.com", staging: true, v4Only: true}},
 		{"flags before domain", []string{"set", "--staging", "example.com"}, command{name: "set", domain: "example.com", staging: true}},
 		{"double dash ends flags", []string{"resolve", "--", "example.com"}, command{name: "resolve", domain: "example.com"}},
+		{"manual ips", []string{"set", "myapp.test", "--ip", "127.0.0.1", "--ip", "::1"}, command{name: "set", domain: "myapp.test", ips: manualIPs{ipv4: "127.0.0.1", ipv6: "::1"}}},
+		{"ip equals form before domain", []string{"set", "--ip=2606:4700:0:0:0:0:0:1", "example.com"}, command{name: "set", domain: "example.com", ips: manualIPs{ipv6: "2606:4700::1"}}},
+		{"ip unmaps IPv4-mapped IPv6", []string{"set", "example.com", "-ip", "::ffff:10.0.0.1"}, command{name: "set", domain: "example.com", ips: manualIPs{ipv4: "10.0.0.1"}}},
+		{"local shorthand", []string{"set", "--local", "myapp.test"}, command{name: "set", domain: "myapp.test", ips: manualIPs{ipv4: "127.0.0.1", ipv6: "::1"}}},
 	}
 
 	for _, tt := range tests {
@@ -59,6 +63,17 @@ func TestParseCommandErrors(t *testing.T) {
 		{"staging flag on unset", []string{"unset", "example.com", "-s"}, "flag provided but not defined"},
 		{"invalid domain", []string{"set", "bad_name.com"}, "invalid character"},
 		{"dash domain after double dash", []string{"resolve", "--", "-x.com"}, "must not start or end"},
+		{"ip not an address", []string{"set", "example.com", "--ip", "nope"}, "not an IP address"},
+		{"two IPv4 addresses", []string{"set", "example.com", "--ip", "1.1.1.1", "--ip", "2.2.2.2"}, "only one IPv4"},
+		{"two IPv6 addresses", []string{"set", "example.com", "--ip", "::1", "--ip", "::2"}, "only one IPv6"},
+		{"zoned ip", []string{"set", "example.com", "--ip", "fe80::1%en0"}, "zoned"},
+		{"ip without value", []string{"set", "example.com", "--ip"}, "flag needs an argument"},
+		{"ip with staging", []string{"set", "example.com", "--ip", "1.1.1.1", "-s"}, "cannot be combined"},
+		{"ip with v4-only", []string{"set", "--v4-only", "example.com", "--ip", "1.1.1.1"}, "cannot be combined"},
+		{"ip on resolve", []string{"resolve", "example.com", "--ip", "1.1.1.1"}, "flag provided but not defined"},
+		{"local with ip", []string{"set", "myapp.test", "--local", "--ip", "10.0.0.1"}, "--local cannot be combined with --ip"},
+		{"local with staging", []string{"set", "myapp.test", "--local", "-s"}, "cannot be combined with --staging"},
+		{"local on unset", []string{"unset", "myapp.test", "--local"}, "flag provided but not defined"},
 	}
 
 	for _, tt := range tests {

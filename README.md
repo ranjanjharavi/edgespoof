@@ -35,6 +35,12 @@ sudo edgespoof set example.com
 # Pin staging IPs
 sudo edgespoof set example.com -s
 
+# Pin given IPs. No DNS lookup
+sudo edgespoof set example.com --ip 203.0.113.10
+
+# Same as --ip 127.0.0.1 --ip ::1
+sudo edgespoof set myapp.test --local
+
 # Re-resolve all pins. Each keeps its mode
 sudo edgespoof refresh
 
@@ -76,12 +82,15 @@ Use with `resolve` or `set`, before or after the domain.
 
 - `-s`, `--staging`: use Akamai staging for supported CDN CNAMEs.
 - `--v4-only`: use IPv4 only. Default: IPv4 + IPv6.
+- `--ip <addr>`: `set` only. Pin this address. No DNS lookup, no `dig` needed. One IPv4 and one IPv6 at most. Not with `-s` or `--v4-only`.
+- `--local`: `set` only. Same as `--ip 127.0.0.1 --ip ::1`. Not with `--ip`, `-s`, or `--v4-only`.
 
 ## Refresh
 
-- Only entries inside the edgespoof block. Other lines (`localhost`, manual entries) stay untouched.
-- Lines added by hand inside the block count as pins. Keep manual entries outside the markers.
+- Only entries inside the edgespoof block. Other lines (`localhost`, hand-written entries) stay untouched.
+- Lines added by hand inside the block count as pins. Keep hand-written entries outside the markers, or use `set --ip`.
 - Each pin keeps its mode: edge or staging. `--v4-only` pins stay IPv4 only.
+- Manual pins (`--ip`, `--local`) stay as is. Nothing to re-resolve.
 - A pinned IP still in the DNS answer set stays. Answer order alone changes nothing.
 - Failed or partial lookups keep the current pin. Exit status `1`.
 - No changes means no write and no DNS cache flush.
@@ -99,7 +108,7 @@ Use with `resolve` or `set`, before or after the domain.
 ## Hosts file notes
 
 - Entries live between `# --- EDGESPOOF START ---` and `# --- EDGESPOOF END ---`.
-- Edge target, mode, timestamp, and `v4only` live in inline comments. `v4only=true` shows only on `--v4-only` pins.
+- Edge target, mode (`edge`, `staging`, `manual`), timestamp, and `v4only` live in inline comments. `v4only=true` shows only on `--v4-only` pins.
 - Broken block markers stop reads and writes. Unmanaged text stays intact.
 - `set` warns on lines outside the block that map the same domain. Those lines may win over the pin. Aliases count.
 - A missing final newline gets added before the block. It stays after the block goes.

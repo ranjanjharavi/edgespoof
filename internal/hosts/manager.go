@@ -12,12 +12,44 @@ type Manager struct {
 	Path string
 }
 
+// Mode says where a pin got its IPs. Zero value is ModeEdge
+type Mode int
+
+const (
+	ModeEdge Mode = iota
+	ModeStaging
+	ModeManual
+)
+
+func (m Mode) String() string {
+	switch m {
+	case ModeStaging:
+		return "staging"
+	case ModeManual:
+		return "manual"
+	default:
+		return "edge"
+	}
+}
+
+// Unknown values fall back to edge
+func parseMode(value string) Mode {
+	switch value {
+	case "staging":
+		return ModeStaging
+	case "manual":
+		return ModeManual
+	default:
+		return ModeEdge
+	}
+}
+
 type Entry struct {
 	Domain      string
 	IPv4        string
 	IPv6        string
 	TargetCNAME string
-	Staging     bool
+	Mode        Mode
 	V4Only      bool
 	UpdatedAt   string
 }

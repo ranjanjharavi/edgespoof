@@ -18,6 +18,7 @@ type command struct {
 	domain  string
 	staging bool
 	v4Only  bool
+	ips     manualIPs
 }
 
 func parseCommand(args []string) (command, error) {
@@ -40,6 +41,7 @@ func parseCommand(args []string) (command, error) {
 		return command{}, fmt.Errorf("unknown command %q. Run 'edgespoof help' for usage", args[0])
 	}
 
+	var local bool
 	fs := flag.NewFlagSet(cmd.name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	if cmd.name == "resolve" || cmd.name == "set" {
@@ -47,14 +49,21 @@ func parseCommand(args []string) (command, error) {
 		fs.BoolVar(&cmd.staging, "s", false, "Use the staging network")
 		fs.BoolVar(&cmd.v4Only, "v4-only", false, "Resolve IPv4 only")
 	}
+	if cmd.name == "set" {
+		fs.Var(&cmd.ips, "ip", "Pin to this address. No DNS lookup")
+		fs.BoolVar(&local, "local", false, "Pin to 127.0.0.1 and ::1")
+	}
 
-	flagArgs, positional := splitArguments(args[1:])
+	flagArgs, positional := splitArguments(fs, args[1:])
 	if err := fs.Parse(flagArgs); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return command{name: "help"}, nil
 		}
 
 		return command{}, fmt.Errorf("%s: %w", cmd.name, err)
+	}
+	if err := applyManualFlags(&cmd, local); err != nil {
+		return command{}, err
 	}
 
 	switch cmd.name {
@@ -80,20 +89,46 @@ func parseCommand(args []string) (command, error) {
 	return cmd, nil
 }
 
-func splitArguments(args []string) (flags, positional []string) {
-	for i, arg := range args {
+// Flags may come before or after the domain. A value flag keeps its next argument
+func splitArguments(fs *flag.FlagSet, args []string) (flags, positional []string) {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
 		if arg == "--" {
 			positional = append(positional, args[i+1:]...)
 			break
 		}
-		if strings.HasPrefix(arg, "-") && arg != "-" {
-			flags = append(flags, arg)
+		if !strings.HasPrefix(arg, "-") || arg == "-" {
+			positional = append(positional, arg)
 			continue
 		}
-		positional = append(positional, arg)
+
+		flags = append(flags, arg)
+		if takesValue(fs, arg) && i+1 < len(args) {
+			i++
+			flags = append(flags, args[i])
+		}
 	}
 
 	return flags, positional
+}
+
+// Bool flags and -name=value forms stand alone
+func takesValue(fs *flag.FlagSet, arg string) bool {
+	name := strings.TrimLeft(arg, "-")
+	if strings.Contains(name, "=") {
+		return false
+	}
+
+	f := fs.Lookup(name)
+	if f == nil {
+		return false
+	}
+
+	boolFlag, ok := f.Value.(interface{ IsBoolFlag() bool })
+	if ok && boolFlag.IsBoolFlag() {
+		return false
+	}
+	return true
 }
 
 func run(args []string) error {
@@ -181,6 +216,10 @@ func resolveDomain(cmd command) (*resolver.Result, error) {
 }
 
 func runSet(cmd command, mgr *hosts.Manager, customHosts bool) error {
+	if cmd.ips.isSet() {
+		return runManualSet(cmd, mgr, customHosts)
+	}
+
 	res, err := resolveDomain(cmd)
 	if err != nil {
 		return err
@@ -197,12 +236,17 @@ func runSet(cmd command, mgr *hosts.Manager, customHosts bool) error {
 
 // Shared by set and refresh
 func entryFromResult(res *resolver.Result, v4Only bool) hosts.Entry {
+	mode := hosts.ModeEdge
+	if res.StagingMode {
+		mode = hosts.ModeStaging
+	}
+
 	return hosts.Entry{
 		Domain:      res.Domain,
 		IPv4:        res.IPv4,
 		IPv6:        res.IPv6,
 		TargetCNAME: res.TargetCNAME,
-		Staging:     res.StagingMode,
+		Mode:        mode,
 		V4Only:      v4Only,
 	}
 }

@@ -10,14 +10,22 @@ import (
 	"github.com/ranjanjharavi/edgespoof/internal/resolver"
 )
 
-// Re-resolve every pin with its stored mode. Failed domains keep their pin
+// Re-resolve every DNS pin with its stored mode. Failed domains keep their pin
 func runRefresh(mgr *hosts.Manager, customHosts bool) error {
-	entries, err := mgr.List()
+	all, err := mgr.List()
 	if err != nil {
 		return fmt.Errorf("failed to read hosts file: %w", err)
 	}
+
+	// Manual pins have no DNS source
+	var entries []hosts.Entry
+	for _, entry := range all {
+		if entry.Mode != hosts.ModeManual {
+			entries = append(entries, entry)
+		}
+	}
 	if len(entries) == 0 {
-		printEntries(entries)
+		printNothingToRefresh()
 		return nil
 	}
 
@@ -75,7 +83,8 @@ func refreshAll(entries []hosts.Entry) ([]hosts.Entry, []error) {
 
 // A partial lookup counts as a failure. Dropping one address family would mix pinned and live IPs
 func refreshEntry(entry hosts.Entry) (hosts.Entry, error) {
-	res, err := resolver.Resolve(context.Background(), entry.Domain, entry.Staging, entry.V4Only)
+	staging := entry.Mode == hosts.ModeStaging
+	res, err := resolver.Resolve(context.Background(), entry.Domain, staging, entry.V4Only)
 	if err != nil {
 		return entry, err
 	}
