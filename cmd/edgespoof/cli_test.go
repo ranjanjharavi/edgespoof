@@ -22,6 +22,7 @@ func TestParseCommand(t *testing.T) {
 		{"ls alias", []string{"ls"}, command{name: "list"}},
 		{"rm alias", []string{"rm", "example.com"}, command{name: "unset", domain: "example.com"}},
 		{"resolve", []string{"resolve", "example.com"}, command{name: "resolve", domain: "example.com"}},
+		{"refresh", []string{"refresh"}, command{name: "refresh"}},
 		{"domain gets normalized", []string{"resolve", "Example.COM."}, command{name: "resolve", domain: "example.com"}},
 		{"flags after domain", []string{"set", "example.com", "-s", "--v4-only"}, command{name: "set", domain: "example.com", staging: true, v4Only: true}},
 		{"flags before domain", []string{"set", "--staging", "example.com"}, command{name: "set", domain: "example.com", staging: true}},
@@ -52,6 +53,8 @@ func TestParseCommandErrors(t *testing.T) {
 		{"two domains", []string{"set", "a.com", "b.com"}, "exactly one domain"},
 		{"argument on list", []string{"list", "extra"}, "accepts no arguments"},
 		{"argument on version", []string{"version", "extra"}, "accepts no arguments"},
+		{"argument on refresh", []string{"refresh", "example.com"}, "accepts no arguments"},
+		{"staging flag on refresh", []string{"refresh", "-s"}, "flag provided but not defined"},
 		{"unknown flag", []string{"resolve", "example.com", "--fast"}, "flag provided but not defined"},
 		{"staging flag on unset", []string{"unset", "example.com", "-s"}, "flag provided but not defined"},
 		{"invalid domain", []string{"set", "bad_name.com"}, "invalid character"},
@@ -81,6 +84,7 @@ func TestRunRequiresRootForSystemHosts(t *testing.T) {
 		{"set", "example.com"},
 		{"rm", "example.com"},
 		{"unset", "example.com"},
+		{"refresh"},
 		{"clear"},
 	}
 	for _, args := range commands {
@@ -101,6 +105,7 @@ func TestRunCustomHostsSkipsRootCheck(t *testing.T) {
 
 	commands := [][]string{
 		{"unset", "example.com"},
+		{"refresh"},
 		{"clear"},
 		{"list"},
 	}

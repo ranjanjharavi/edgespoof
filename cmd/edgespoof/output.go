@@ -96,6 +96,18 @@ func printOverrideCheckWarning(err error) {
 	printLabeled(errOut.yellow, "! Warning:", "Hosts file updated, but override check failed: "+err.Error())
 }
 
+func printRefreshed(domain string, changes []string) {
+	if len(changes) == 0 {
+		fmt.Printf("%s= %s: unchanged%s\n", out.dim, domain, out.reset)
+		return
+	}
+	printSuccess(domain + ": " + strings.Join(changes, ", "))
+}
+
+func printRefreshFailure(domain string, err error) {
+	printLabeled(errOut.yellow, "! Warning:", fmt.Sprintf("%s kept current pin: %s", domain, err))
+}
+
 func printDomainNotFound(domain string) {
 	fmt.Printf("%s!%s Domain %s was not found in the active edgespoof block.\n", out.yellow, out.reset, domain)
 }
@@ -185,6 +197,7 @@ func printUsage() {
   edgespoof resolve <domain> [-s|--staging] [--v4-only]   Dry-run CNAME & IP resolution
   sudo edgespoof set <domain> [-s|--staging] [--v4-only]  Pin domain to edge/staging IPs in /etc/hosts
   sudo edgespoof unset <domain>                           Remove domain from /etc/hosts
+  sudo edgespoof refresh                                  Re-resolve all pinned domains in their stored mode
   edgespoof list                                          List all currently pinned domains
   edgespoof status                                        Print compact status for shell prompt hooks
   sudo edgespoof clear                                    Remove all edgespoof entries from /etc/hosts
@@ -195,5 +208,6 @@ func printUsage() {
   sudo edgespoof set example.com
   sudo edgespoof set example.com -s
   sudo edgespoof unset example.com
+  sudo edgespoof refresh
 `, out.bold, out.reset, out.cyan, out.reset, out.cyan, out.reset)
 }

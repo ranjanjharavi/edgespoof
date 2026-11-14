@@ -35,7 +35,7 @@ func parseCommand(args []string) (command, error) {
 		cmd.name = "help"
 	case "--version":
 		cmd.name = "version"
-	case "resolve", "set", "unset", "list", "status", "clear", "help", "version":
+	case "resolve", "set", "unset", "refresh", "list", "status", "clear", "help", "version":
 	default:
 		return command{}, fmt.Errorf("unknown command %q. Run 'edgespoof help' for usage", args[0])
 	}
@@ -107,7 +107,7 @@ func run(args []string) error {
 	mgr := hosts.NewManager(customHostsPath)
 
 	switch cmd.name {
-	case "set", "unset", "clear":
+	case "set", "unset", "refresh", "clear":
 		if !customHosts && os.Geteuid() != 0 {
 			return errors.New("modifying /etc/hosts requires root privileges. Re-run with sudo")
 		}
@@ -132,6 +132,9 @@ func run(args []string) error {
 		}
 		message := fmt.Sprintf("Removed %s from hosts file", cmd.domain)
 		reportHostsUpdate(message, customHosts)
+
+	case "refresh":
+		return runRefresh(mgr, customHosts)
 
 	case "list":
 		entries, err := mgr.List()
@@ -183,18 +186,23 @@ func runSet(cmd command, mgr *hosts.Manager, customHosts bool) error {
 		return err
 	}
 
-	err = mgr.Upsert(hosts.Entry{
-		Domain:      res.Domain,
-		IPv4:        res.IPv4,
-		IPv6:        res.IPv6,
-		TargetCNAME: res.TargetCNAME,
-		Staging:     res.StagingMode,
-	})
-	if err != nil {
+	if err := mgr.Upsert(entryFromResult(res, cmd.v4Only)); err != nil {
 		return fmt.Errorf("failed to update hosts file: %w", err)
 	}
 
 	reportHostsUpdate("Updated hosts file", customHosts)
 	reportUnmanaged(mgr, res.Domain)
 	return nil
+}
+
+// Shared by set and refresh
+func entryFromResult(res *resolver.Result, v4Only bool) hosts.Entry {
+	return hosts.Entry{
+		Domain:      res.Domain,
+		IPv4:        res.IPv4,
+		IPv6:        res.IPv6,
+		TargetCNAME: res.TargetCNAME,
+		Staging:     res.StagingMode,
+		V4Only:      v4Only,
+	}
 }

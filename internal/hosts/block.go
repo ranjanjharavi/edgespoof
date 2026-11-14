@@ -143,6 +143,8 @@ func parseCommentMetadata(rawComment string, ent *Entry) {
 			ent.Staging = value == "staging"
 		case "ts":
 			ent.UpdatedAt = value
+		case "v4only":
+			ent.V4Only = value == "true"
 		}
 	}
 }
@@ -208,6 +210,10 @@ func formatFileContent(sections fileSections, entries []Entry) string {
 			mode,
 			entry.UpdatedAt,
 		)
+		// Written only when set. Older lines stay unchanged
+		if entry.V4Only {
+			meta += "|v4only=true"
+		}
 
 		if entry.IPv4 != "" {
 			fmt.Fprintf(&block, "%-28s %-32s %s%s", entry.IPv4, entry.Domain, meta, sections.newline)

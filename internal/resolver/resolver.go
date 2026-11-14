@@ -17,6 +17,10 @@ type Result struct {
 	IPv6        string
 	StagingMode bool
 
+	// Every valid address in answer order. IPv4 and IPv6 hold the first
+	IPv4Addrs []string
+	IPv6Addrs []string
+
 	// Warning holds a failed address family lookup
 	Warning error
 }
@@ -57,7 +61,7 @@ func Resolve(ctx context.Context, domain string, staging bool, v4Only bool) (*Re
 		answers, lookupErr = lookupAddresses(ctx, ipv4Target, ipv6Target, v4Only)
 	}
 
-	if answers.ipv4.ip == "" && answers.ipv6.ip == "" {
+	if answers.ipv4.firstIP() == "" && answers.ipv6.firstIP() == "" {
 		if lookupErr != nil {
 			return nil, lookupErr
 		}
@@ -66,11 +70,13 @@ func Resolve(ctx context.Context, domain string, staging bool, v4Only bool) (*Re
 	}
 
 	result.Warning = lookupErr
-	result.IPv4 = answers.ipv4.ip
-	result.IPv6 = answers.ipv6.ip
+	result.IPv4 = answers.ipv4.firstIP()
+	result.IPv6 = answers.ipv6.firstIP()
+	result.IPv4Addrs = answers.ipv4.ips
+	result.IPv6Addrs = answers.ipv6.ips
 	primary := answers.ipv4
 	target := ipv4Target
-	if primary.ip == "" {
+	if primary.firstIP() == "" {
 		primary = answers.ipv6
 		target = ipv6Target
 	}

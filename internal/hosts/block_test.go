@@ -185,6 +185,7 @@ func TestFormatFileContentRoundTrip(t *testing.T) {
 			IPv4:        "5.6.7.8",
 			TargetCNAME: "e2.a.akamaiedge-staging.net",
 			Staging:     true,
+			V4Only:      true,
 			UpdatedAt:   "2026-11-07T06:00:00Z",
 		},
 		{Domain: "v6.example.com", IPv6: "2606:4700::2"},
@@ -223,6 +224,14 @@ func TestFormatFileContent(t *testing.T) {
 		got := formatFileContent(sections, []Entry{entry})
 		if !strings.HasPrefix(got, "127.0.0.1 localhost\n"+FenceStart+"\n") {
 			t.Errorf("block not on its own line:\n%s", got)
+		}
+	})
+
+	t.Run("v4only key only when set", func(t *testing.T) {
+		sections, _ := parseFileContent("")
+		got := formatFileContent(sections, []Entry{entry, {Domain: "v4.example.com", IPv4: "5.6.7.8", V4Only: true}})
+		if strings.Count(got, "|v4only=true") != 1 {
+			t.Errorf("want exactly one v4only key:\n%s", got)
 		}
 	})
 

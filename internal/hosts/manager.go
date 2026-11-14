@@ -18,6 +18,7 @@ type Entry struct {
 	IPv6        string
 	TargetCNAME string
 	Staging     bool
+	V4Only      bool
 	UpdatedAt   string
 }
 
@@ -97,10 +98,13 @@ func removeEntry(entries []Entry, domain string) ([]Entry, bool) {
 	return filtered, removed
 }
 
-// Upsert adds or updates a domain inside the managed block
-func (m *Manager) Upsert(e Entry) error {
+// Upsert adds or updates domains inside the managed block. One write for all
+func (m *Manager) Upsert(incoming ...Entry) error {
 	_, err := m.update(func(entries []Entry) ([]Entry, bool) {
-		return upsertEntry(entries, e), true
+		for _, e := range incoming {
+			entries = upsertEntry(entries, e)
+		}
+		return entries, true
 	})
 
 	return err

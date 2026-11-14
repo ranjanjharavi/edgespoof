@@ -35,6 +35,9 @@ sudo edgespoof set example.com
 # Pin staging IPs
 sudo edgespoof set example.com -s
 
+# Re-resolve all pins. Each keeps its mode
+sudo edgespoof refresh
+
 # Show pinned domains. UPDATED in local time
 edgespoof list
 
@@ -74,6 +77,15 @@ Use with `resolve` or `set`, before or after the domain.
 - `-s`, `--staging`: use Akamai staging for supported CDN CNAMEs.
 - `--v4-only`: use IPv4 only. Default: IPv4 + IPv6.
 
+## Refresh
+
+- Only entries inside the edgespoof block. Other lines (`localhost`, manual entries) stay untouched.
+- Lines added by hand inside the block count as pins. Keep manual entries outside the markers.
+- Each pin keeps its mode: edge or staging. `--v4-only` pins stay IPv4 only.
+- A pinned IP still in the DNS answer set stays. Answer order alone changes nothing.
+- Failed or partial lookups keep the current pin. Exit status `1`.
+- No changes means no write and no DNS cache flush.
+
 ## DNS lookups
 
 - `dig` gets 2 tries, 2s each. Hard stop at 5s per record type.
@@ -87,7 +99,7 @@ Use with `resolve` or `set`, before or after the domain.
 ## Hosts file notes
 
 - Entries live between `# --- EDGESPOOF START ---` and `# --- EDGESPOOF END ---`.
-- Edge target, mode, and timestamp live in inline comments.
+- Edge target, mode, timestamp, and `v4only` live in inline comments. `v4only=true` shows only on `--v4-only` pins.
 - Broken block markers stop reads and writes. Unmanaged text stays intact.
 - `set` warns on lines outside the block that map the same domain. Those lines may win over the pin. Aliases count.
 - A missing final newline gets added before the block. It stays after the block goes.

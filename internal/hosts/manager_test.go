@@ -97,6 +97,19 @@ func TestManagerUpsertReplacesInPlace(t *testing.T) {
 	assertEntries(t, mgr, []Entry{replaced, second})
 }
 
+func TestManagerUpsertMany(t *testing.T) {
+	mgr := newTestManager(t, originalHosts, 0644)
+	first := Entry{Domain: "a.com", IPv4: "1.1.1.1", UpdatedAt: "2026-11-07T05:00:00Z"}
+	second := Entry{Domain: "b.com", IPv4: "2.2.2.2", UpdatedAt: "2026-11-07T05:00:00Z"}
+	mustUpsert(t, mgr, first)
+
+	replaced := Entry{Domain: "a.com", IPv4: "3.3.3.3", UpdatedAt: "2026-11-07T06:00:00Z"}
+	if err := mgr.Upsert(replaced, second); err != nil {
+		t.Fatalf("Upsert error: %v", err)
+	}
+	assertEntries(t, mgr, []Entry{replaced, second})
+}
+
 func TestManagerRemove(t *testing.T) {
 	mgr := newTestManager(t, originalHosts, 0644)
 	first := Entry{Domain: "a.com", IPv4: "1.1.1.1", UpdatedAt: "2026-11-07T05:00:00Z"}
