@@ -81,6 +81,9 @@ Replace `example.com` with the target domain.
 Use with `resolve` or `set`, before or after the domain.
 
 - `-s`, `--staging`: use Akamai staging for supported CDN CNAMEs.
+  - Edge hostnames: `edgekey.net`, `edgesuite.net`, `akamaized.net`. Rewrite: `-staging` before the final `.net`.
+  - Map hostnames: `akamaiedge.net`, `akamai.net`. Used when the chain has no edge hostname.
+  - First matching CNAME in the chain wins.
 - `--v4-only`: use IPv4 only. Default: IPv4 + IPv6.
 - `--ip <addr>`: `set` only. Pin this address. No DNS lookup, no `dig` needed. One IPv4 and one IPv6 at most. Not with `-s` or `--v4-only`.
 - `--local`: `set` only. Same as `--ip 127.0.0.1 --ip ::1`. Not with `--ip`, `-s`, or `--v4-only`.

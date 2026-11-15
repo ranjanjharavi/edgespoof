@@ -133,6 +133,8 @@ func stagingTargets(answers addressResults) (string, string, bool) {
 	return ipv4, ipv6, true
 }
 
+// Edge hostnames get "-staging" before ".net" per Akamai docs.
+// Map hostnames (akamaiedge, akamai) cover chains without one. First matching CNAME wins
 func findAndRewriteStaging(cnames []string) (string, bool) {
 	rules := []struct {
 		production string
@@ -145,6 +147,10 @@ func findAndRewriteStaging(cnames []string) (string, bool) {
 		{
 			production: ".edgesuite.net.",
 			staging:    ".edgesuite-staging.net.",
+		},
+		{
+			production: ".akamaized.net.",
+			staging:    ".akamaized-staging.net.",
 		},
 		{
 			production: ".akamaiedge.net.",
