@@ -56,6 +56,9 @@ sudo edgespoof clear
 # Shell prompt token: [SPOOF:2]. Empty when none
 edgespoof status
 
+# Print zsh completion script
+edgespoof completion zsh
+
 # Show help
 edgespoof help
 
@@ -107,6 +110,22 @@ Use with `resolve` or `set`, before or after the domain.
 
 - Colors only on terminals. Checked per stream (stdout, stderr).
 - `NO_COLOR=1` turns colors off.
+
+## Completion
+
+Zsh only. Completes commands, flags, and pinned domains for `unset` and `rm`.
+
+```zsh
+# ~/.zshrc, after compinit
+source <(edgespoof completion zsh)
+
+# Or a file in $fpath. Add ~/.zfunc to fpath before compinit
+edgespoof completion zsh > ~/.zfunc/_edgespoof
+```
+
+- Pinned domains come from the hidden `__domains` command. One domain per line.
+- Works after `sudo` too. Reading the hosts file needs no root.
+- An exported `EDGESPOOF_HOSTS_PATH` applies.
 
 ## Hosts file notes
 

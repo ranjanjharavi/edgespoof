@@ -36,7 +36,9 @@ func parseCommand(args []string) (command, error) {
 		cmd.name = "help"
 	case "--version":
 		cmd.name = "version"
-	case "resolve", "set", "unset", "refresh", "list", "status", "clear", "help", "version":
+	case "resolve", "set", "unset", "refresh", "list", "status", "clear", "completion", "help", "version":
+	case "__domains":
+		// Hidden. Used by the completion script
 	default:
 		return command{}, fmt.Errorf("unknown command %q. Run 'edgespoof help' for usage", args[0])
 	}
@@ -80,6 +82,13 @@ func parseCommand(args []string) (command, error) {
 			return command{}, err
 		}
 		cmd.domain = domain
+	case "completion":
+		if len(positional) != 1 {
+			return command{}, errors.New("completion needs one shell. Usage: edgespoof completion zsh")
+		}
+		if positional[0] != "zsh" {
+			return command{}, fmt.Errorf("unsupported shell %q. Supported: zsh", positional[0])
+		}
 	default:
 		if len(positional) > 0 {
 			return command{}, fmt.Errorf("%s accepts no arguments, unexpected argument %q", cmd.name, positional[0])
@@ -190,6 +199,12 @@ func run(args []string) error {
 			return fmt.Errorf("failed to clear hosts block: %w", err)
 		}
 		reportHostsUpdate("Cleared all edgespoof entries", customHosts)
+
+	case "completion":
+		fmt.Print(zshCompletion)
+
+	case "__domains":
+		return printPinnedDomains(os.Stdout, mgr)
 
 	case "help":
 		printUsage()

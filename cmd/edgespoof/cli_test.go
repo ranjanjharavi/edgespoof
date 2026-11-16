@@ -31,6 +31,8 @@ func TestParseCommand(t *testing.T) {
 		{"ip equals form before domain", []string{"set", "--ip=2606:4700:0:0:0:0:0:1", "example.com"}, command{name: "set", domain: "example.com", ips: manualIPs{ipv6: "2606:4700::1"}}},
 		{"ip unmaps IPv4-mapped IPv6", []string{"set", "example.com", "-ip", "::ffff:10.0.0.1"}, command{name: "set", domain: "example.com", ips: manualIPs{ipv4: "10.0.0.1"}}},
 		{"local shorthand", []string{"set", "--local", "myapp.test"}, command{name: "set", domain: "myapp.test", ips: manualIPs{ipv4: "127.0.0.1", ipv6: "::1"}}},
+		{"zsh completion", []string{"completion", "zsh"}, command{name: "completion"}},
+		{"hidden domains command", []string{"__domains"}, command{name: "__domains"}},
 	}
 
 	for _, tt := range tests {
@@ -74,6 +76,10 @@ func TestParseCommandErrors(t *testing.T) {
 		{"local with ip", []string{"set", "myapp.test", "--local", "--ip", "10.0.0.1"}, "--local cannot be combined with --ip"},
 		{"local with staging", []string{"set", "myapp.test", "--local", "-s"}, "cannot be combined with --staging"},
 		{"local on unset", []string{"unset", "myapp.test", "--local"}, "flag provided but not defined"},
+		{"completion without shell", []string{"completion"}, "needs one shell"},
+		{"completion with two shells", []string{"completion", "zsh", "bash"}, "needs one shell"},
+		{"completion unsupported shell", []string{"completion", "fish"}, "unsupported shell"},
+		{"argument on hidden domains", []string{"__domains", "extra"}, "accepts no arguments"},
 	}
 
 	for _, tt := range tests {

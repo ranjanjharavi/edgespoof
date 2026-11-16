@@ -208,6 +208,7 @@ func printUsage() {
   edgespoof list                                          List all currently pinned domains
   edgespoof status                                        Print compact status for shell prompt hooks
   sudo edgespoof clear                                    Remove all edgespoof entries from /etc/hosts
+  edgespoof completion zsh                                Print zsh completion script
   edgespoof version                                       Print build version
 
 %sEXAMPLES:%s
