@@ -8,6 +8,9 @@ import (
 	"syscall"
 )
 
+// Temp files live next to the hosts file. Rename needs the same file system
+const tempFilePattern = ".hosts.edgespoof.*"
+
 func (m *Manager) lockFile() (*os.File, error) {
 	lock, err := os.OpenFile(m.Path+".edgespoof.lock", os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
@@ -30,7 +33,7 @@ func (m *Manager) writeAtomic(finalData string) error {
 	}
 	perm := info.Mode().Perm()
 
-	tmpFile, err := os.CreateTemp(filepath.Dir(m.Path), ".hosts.edgespoof.*")
+	tmpFile, err := os.CreateTemp(filepath.Dir(m.Path), tempFilePattern)
 	if err != nil {
 		return fmt.Errorf("failed to create temp hosts file (verify sudo?): %w", err)
 	}

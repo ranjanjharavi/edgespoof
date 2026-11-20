@@ -120,6 +120,19 @@ func printStatus(count int) {
 	fmt.Printf("[SPOOF:%d]\n", count)
 }
 
+func printFinding(f hosts.Finding) {
+	color := out.yellow
+	if f.Severity == hosts.SeverityError {
+		color = out.red
+	}
+
+	location := ""
+	if f.Line > 0 {
+		location = fmt.Sprintf("line %d: ", f.Line)
+	}
+	fmt.Printf("%s%-5s%s %s%s\n", color, f.Severity, out.reset, location, f.Message)
+}
+
 func printResolution(res *resolver.Result) {
 	fmt.Printf("\n%sDomain%s       : %s%s%s\n", out.cyan, out.reset, out.bold, res.Domain, out.reset)
 
@@ -208,6 +221,7 @@ func printUsage() {
   edgespoof list                                          List all currently pinned domains
   edgespoof status                                        Print compact status for shell prompt hooks
   sudo edgespoof clear                                    Remove all edgespoof entries from /etc/hosts
+  edgespoof doctor                                        Check /etc/hosts for problems. Read-only
   edgespoof completion zsh                                Print zsh completion script
   edgespoof version                                       Print build version
 

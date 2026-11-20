@@ -31,6 +31,7 @@ func TestParseCommand(t *testing.T) {
 		{"ip equals form before domain", []string{"set", "--ip=2606:4700:0:0:0:0:0:1", "example.com"}, command{name: "set", domain: "example.com", ips: manualIPs{ipv6: "2606:4700::1"}}},
 		{"ip unmaps IPv4-mapped IPv6", []string{"set", "example.com", "-ip", "::ffff:10.0.0.1"}, command{name: "set", domain: "example.com", ips: manualIPs{ipv4: "10.0.0.1"}}},
 		{"local shorthand", []string{"set", "--local", "myapp.test"}, command{name: "set", domain: "myapp.test", ips: manualIPs{ipv4: "127.0.0.1", ipv6: "::1"}}},
+		{"doctor", []string{"doctor"}, command{name: "doctor"}},
 		{"zsh completion", []string{"completion", "zsh"}, command{name: "completion"}},
 		{"hidden domains command", []string{"__domains"}, command{name: "__domains"}},
 	}
@@ -60,6 +61,7 @@ func TestParseCommandErrors(t *testing.T) {
 		{"argument on list", []string{"list", "extra"}, "accepts no arguments"},
 		{"argument on version", []string{"version", "extra"}, "accepts no arguments"},
 		{"argument on refresh", []string{"refresh", "example.com"}, "accepts no arguments"},
+		{"argument on doctor", []string{"doctor", "/etc/hosts"}, "accepts no arguments"},
 		{"staging flag on refresh", []string{"refresh", "-s"}, "flag provided but not defined"},
 		{"unknown flag", []string{"resolve", "example.com", "--fast"}, "flag provided but not defined"},
 		{"staging flag on unset", []string{"unset", "example.com", "-s"}, "flag provided but not defined"},
@@ -129,6 +131,7 @@ func TestRunCustomHostsSkipsRootCheck(t *testing.T) {
 		{"refresh"},
 		{"clear"},
 		{"list"},
+		{"doctor"},
 	}
 	for _, args := range commands {
 		if err := run(args); err != nil {

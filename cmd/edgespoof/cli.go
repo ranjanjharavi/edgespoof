@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/ranjanjharavi/edgespoof/internal/hostname"
 	"github.com/ranjanjharavi/edgespoof/internal/hosts"
 	"github.com/ranjanjharavi/edgespoof/internal/resolver"
 )
@@ -36,7 +37,7 @@ func parseCommand(args []string) (command, error) {
 		cmd.name = "help"
 	case "--version":
 		cmd.name = "version"
-	case "resolve", "set", "unset", "refresh", "list", "status", "clear", "completion", "help", "version":
+	case "resolve", "set", "unset", "refresh", "list", "status", "clear", "doctor", "completion", "help", "version":
 	case "__domains":
 		// Hidden. Used by the completion script
 	default:
@@ -77,11 +78,11 @@ func parseCommand(args []string) (command, error) {
 			return command{}, fmt.Errorf("%s accepts exactly one domain, unexpected argument %q", cmd.name, positional[1])
 		}
 
-		domain, err := normalizeDomain(positional[0])
+		name, err := hostname.Normalize(positional[0])
 		if err != nil {
 			return command{}, err
 		}
-		cmd.domain = domain
+		cmd.domain = name
 	case "completion":
 		if len(positional) != 1 {
 			return command{}, errors.New("completion needs one shell. Usage: edgespoof completion zsh")
@@ -199,6 +200,9 @@ func run(args []string) error {
 			return fmt.Errorf("failed to clear hosts block: %w", err)
 		}
 		reportHostsUpdate("Cleared all edgespoof entries", customHosts)
+
+	case "doctor":
+		return runDoctor(mgr)
 
 	case "completion":
 		fmt.Print(zshCompletion)

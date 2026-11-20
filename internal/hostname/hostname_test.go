@@ -1,11 +1,11 @@
-package main
+package hostname
 
 import (
 	"strings"
 	"testing"
 )
 
-func TestNormalizeDomain(t *testing.T) {
+func TestNormalize(t *testing.T) {
 	longestLabel := strings.Repeat("a", maxLabelLength) + ".com"
 	longestName := strings.Repeat("a.", 126) + "a"
 
@@ -26,18 +26,18 @@ func TestNormalizeDomain(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.input, func(t *testing.T) {
-			got, err := normalizeDomain(tt.input)
+			got, err := Normalize(tt.input)
 			if err != nil {
-				t.Fatalf("normalizeDomain(%q) error: %v", tt.input, err)
+				t.Fatalf("Normalize(%q) error: %v", tt.input, err)
 			}
 			if got != tt.want {
-				t.Errorf("normalizeDomain(%q) = %q, want %q", tt.input, got, tt.want)
+				t.Errorf("Normalize(%q) = %q, want %q", tt.input, got, tt.want)
 			}
 		})
 	}
 }
 
-func TestNormalizeDomainErrors(t *testing.T) {
+func TestNormalizeErrors(t *testing.T) {
 	tests := []struct {
 		name    string
 		input   string
@@ -65,9 +65,9 @@ func TestNormalizeDomainErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := normalizeDomain(tt.input)
+			_, err := Normalize(tt.input)
 			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-				t.Errorf("normalizeDomain(%q) error = %v, want error containing %q", tt.input, err, tt.wantErr)
+				t.Errorf("Normalize(%q) error = %v, want error containing %q", tt.input, err, tt.wantErr)
 			}
 		})
 	}

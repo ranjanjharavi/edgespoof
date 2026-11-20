@@ -13,6 +13,7 @@ _edgespoof() {
     'list:List pinned domains'
     'status:Print compact status for shell prompts'
     'clear:Remove all edgespoof entries'
+    'doctor:Check hosts file for problems'
     'completion:Print shell completion script'
     'help:Show help'
     'version:Print build version'
