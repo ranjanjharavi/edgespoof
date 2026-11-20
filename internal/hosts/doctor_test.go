@@ -55,7 +55,10 @@ func TestCheckContent(t *testing.T) {
 		{"broadcasthost only on macOS", "127.0.0.1 localhost\n::1 localhost\n", "darwin", []wantFinding{
 			{SeverityWarn, 0, `missing "255.255.255.255 broadcasthost"`},
 		}},
-		{"base lines match normalized forms", "127.0.0.1 LocalHost.\n0:0:0:0:0:0:0:1 ip6-localhost localhost\n", "linux", nil},
+		{"base lines ignore case and IP spelling", "127.0.0.1 LocalHost\n0:0:0:0:0:0:0:1 ip6-localhost localhost\n", "linux", nil},
+		{"base line with trailing dot is another name", "127.0.0.1 localhost.\n::1 localhost\n", "linux", []wantFinding{
+			{SeverityWarn, 0, `missing "127.0.0.1 localhost"`},
+		}},
 		{"invalid IP", healthyHosts + "300.1.1.1 bad.example\n", "linux", []wantFinding{
 			{SeverityError, 4, `invalid IP "300.1.1.1"`},
 		}},
@@ -65,9 +68,10 @@ func TestCheckContent(t *testing.T) {
 		{"bad hostname", healthyHosts + "10.0.0.1 good.test under_score.test\n", "linux", []wantFinding{
 			{SeverityWarn, 4, "invalid character '_'"},
 		}},
-		{"conflicting IPv4", healthyHosts + "10.0.0.1 app.test\n# note\n10.0.0.2 App.Test.\n", "linux", []wantFinding{
+		{"conflicting IPv4", healthyHosts + "10.0.0.1 app.test\n# note\n10.0.0.2 App.Test\n", "linux", []wantFinding{
 			{SeverityWarn, 4, "app.test maps to 2 IPv4 addresses: 10.0.0.1 (line 4), 10.0.0.2 (line 6)"},
 		}},
+		{"trailing dot is another name", healthyHosts + "10.0.0.1 app.test\n10.0.0.2 app.test.\n", "linux", nil},
 		{"conflicting IPv6", healthyHosts + "fd00::1 app.test\nfd00::2 web.test app.test\n", "linux", []wantFinding{
 			{SeverityWarn, 4, "app.test maps to 2 IPv6 addresses"},
 		}},

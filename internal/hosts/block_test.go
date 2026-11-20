@@ -98,6 +98,44 @@ func TestParseFileContentErrors(t *testing.T) {
 	}
 }
 
+func TestParseLines(t *testing.T) {
+	raw := "127.0.0.1\tLocalHost  # base\r\n" +
+		"\r\n" +
+		"# comment only\r\n" +
+		"bad-ip Example.COM.\r\n" +
+		FenceStart + "\r\n" +
+		"::ffff:10.0.0.1 pinned.test # edgespoof:mode=manual\r\n" +
+		FenceEnd + "\r\n" +
+		"  10.0.0.2  \r\n"
+
+	got := parseLines(raw)
+	want := []hostsLine{
+		{number: 1, text: "127.0.0.1\tLocalHost  # base", ip: "127.0.0.1", names: []string{"localhost"}, comment: " base"},
+		{number: 4, text: "bad-ip Example.COM.", ip: "bad-ip", names: []string{"example.com."}},
+		{number: 6, text: "::ffff:10.0.0.1 pinned.test # edgespoof:mode=manual", ip: "::ffff:10.0.0.1", names: []string{"pinned.test"}, comment: " edgespoof:mode=manual", inBlock: true},
+		{number: 8, text: "10.0.0.2", ip: "10.0.0.2"},
+	}
+
+	if len(got) != len(want) {
+		t.Fatalf("parseLines returned %d lines, want %d\n got %+v", len(got), len(want), got)
+	}
+	for i := range want {
+		g, w := got[i], want[i]
+		same := g.number == w.number && g.text == w.text && g.ip == w.ip &&
+			slices.Equal(g.names, w.names) && g.comment == w.comment && g.inBlock == w.inBlock
+		if !same {
+			t.Errorf("line %d\n got %+v\nwant %+v", i, g, w)
+		}
+	}
+
+	if got[1].addr.IsValid() {
+		t.Errorf("addr for %q = %v, want zero", got[1].ip, got[1].addr)
+	}
+	if addr := got[2].addr; !addr.Is4() || addr.String() != "10.0.0.1" {
+		t.Errorf("addr for %q = %v, want unmapped 10.0.0.1", got[2].ip, addr)
+	}
+}
+
 func TestParseEntries(t *testing.T) {
 	lines := []string{
 		"1.2.3.4 Example.com # edgespoof:target=e1.a.akamaiedge-staging.net|mode=staging|ts=2026-11-07T05:00:00Z",
@@ -126,7 +164,7 @@ func TestParseEntries(t *testing.T) {
 		{Domain: "odd.com", IPv4: "6.6.6.6"},
 	}
 
-	got := parseEntries(lines)
+	got := parseEntries(parseLines(strings.Join(lines, "\n")))
 	if !slices.Equal(got, want) {
 		t.Errorf("parseEntries\n got %+v\nwant %+v", got, want)
 	}
@@ -164,11 +202,16 @@ func TestUnmanagedLines(t *testing.T) {
 			raw:  "127.0.0.1 localhost\r\n::1 example.com\r\n",
 			want: []Line{{Number: 2, Text: "::1 example.com"}},
 		},
+		{
+			name: "trailing dot is another name",
+			raw:  "1.1.1.1 example.com.\n",
+			want: nil,
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := unmanagedLines(tt.raw, "example.com")
+			got := unmanagedLines(parseLines(tt.raw), "example.com")
 			if !slices.Equal(got, tt.want) {
 				t.Errorf("unmanagedLines\n got %+v\nwant %+v", got, tt.want)
 			}
@@ -212,7 +255,7 @@ func TestFormatFileContentRoundTrip(t *testing.T) {
 		t.Errorf("content before block = %q, want %q", reparsed.before, original)
 	}
 
-	got := parseEntries(contentLines(reparsed.block))
+	got := parseEntries(parseLines(reparsed.block))
 	if !slices.Equal(got, entries) {
 		t.Errorf("round trip entries\n got %+v\nwant %+v", got, entries)
 	}

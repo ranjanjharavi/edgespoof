@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -11,7 +10,6 @@ import (
 
 	"github.com/ranjanjharavi/edgespoof/internal/hostname"
 	"github.com/ranjanjharavi/edgespoof/internal/hosts"
-	"github.com/ranjanjharavi/edgespoof/internal/resolver"
 )
 
 type command struct {
@@ -147,13 +145,11 @@ func run(args []string) error {
 		return err
 	}
 
-	customHostsPath := os.Getenv("EDGESPOOF_HOSTS_PATH")
-	customHosts := customHostsPath != ""
-	mgr := hosts.NewManager(customHostsPath)
+	mgr := hosts.NewManager(os.Getenv("EDGESPOOF_HOSTS_PATH"))
 
 	switch cmd.name {
 	case "set", "unset", "refresh", "clear":
-		if !customHosts && os.Geteuid() != 0 {
+		if mgr.IsSystem() && os.Geteuid() != 0 {
 			return errors.New("modifying /etc/hosts requires root privileges. Re-run with sudo")
 		}
 	}
@@ -164,7 +160,7 @@ func run(args []string) error {
 		return err
 
 	case "set":
-		return runSet(cmd, mgr, customHosts)
+		return runSet(cmd, mgr)
 
 	case "unset":
 		removed, err := mgr.Remove(cmd.domain)
@@ -176,10 +172,10 @@ func run(args []string) error {
 			return nil
 		}
 		message := fmt.Sprintf("Removed %s from hosts file", cmd.domain)
-		reportHostsUpdate(message, customHosts)
+		reportHostsUpdate(mgr, message)
 
 	case "refresh":
-		return runRefresh(mgr, customHosts)
+		return runRefresh(mgr)
 
 	case "list":
 		entries, err := mgr.List()
@@ -199,7 +195,7 @@ func run(args []string) error {
 		if err := mgr.Clear(); err != nil {
 			return fmt.Errorf("failed to clear hosts block: %w", err)
 		}
-		reportHostsUpdate("Cleared all edgespoof entries", customHosts)
+		reportHostsUpdate(mgr, "Cleared all edgespoof entries")
 
 	case "doctor":
 		return runDoctor(mgr)
@@ -218,54 +214,4 @@ func run(args []string) error {
 	}
 
 	return nil
-}
-
-// Resolve and print. Shared by resolve and set
-func resolveDomain(cmd command) (*resolver.Result, error) {
-	res, err := resolver.Resolve(context.Background(), cmd.domain, cmd.staging, cmd.v4Only)
-	if err != nil {
-		return nil, err
-	}
-
-	printResolution(res)
-	if res.Warning != nil {
-		printLookupWarning(res.Warning)
-	}
-	return res, nil
-}
-
-func runSet(cmd command, mgr *hosts.Manager, customHosts bool) error {
-	if cmd.ips.isSet() {
-		return runManualSet(cmd, mgr, customHosts)
-	}
-
-	res, err := resolveDomain(cmd)
-	if err != nil {
-		return err
-	}
-
-	if err := mgr.Upsert(entryFromResult(res, cmd.v4Only)); err != nil {
-		return fmt.Errorf("failed to update hosts file: %w", err)
-	}
-
-	reportHostsUpdate("Updated hosts file", customHosts)
-	reportUnmanaged(mgr, res.Domain)
-	return nil
-}
-
-// Shared by set and refresh
-func entryFromResult(res *resolver.Result, v4Only bool) hosts.Entry {
-	mode := hosts.ModeEdge
-	if res.StagingMode {
-		mode = hosts.ModeStaging
-	}
-
-	return hosts.Entry{
-		Domain:      res.Domain,
-		IPv4:        res.IPv4,
-		IPv6:        res.IPv6,
-		TargetCNAME: res.TargetCNAME,
-		Mode:        mode,
-		V4Only:      v4Only,
-	}
 }

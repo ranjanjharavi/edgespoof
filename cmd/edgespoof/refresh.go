@@ -11,7 +11,7 @@ import (
 )
 
 // Re-resolve every DNS pin with its stored mode. Failed domains keep their pin
-func runRefresh(mgr *hosts.Manager, customHosts bool) error {
+func runRefresh(mgr *hosts.Manager) error {
 	all, err := mgr.List()
 	if err != nil {
 		return fmt.Errorf("failed to read hosts file: %w", err)
@@ -51,7 +51,7 @@ func runRefresh(mgr *hosts.Manager, customHosts bool) error {
 		if err := mgr.Upsert(changed...); err != nil {
 			return fmt.Errorf("failed to update hosts file: %w", err)
 		}
-		reportHostsUpdate("Updated hosts file", customHosts)
+		reportHostsUpdate(mgr, "Updated hosts file")
 	}
 
 	if failed > 0 {

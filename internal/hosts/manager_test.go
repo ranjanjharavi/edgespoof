@@ -54,6 +54,23 @@ func TestNewManagerDefaultPath(t *testing.T) {
 	}
 }
 
+func TestManagerIsSystem(t *testing.T) {
+	tests := []struct {
+		path string
+		want bool
+	}{
+		{"", true},
+		{DefaultHostsPath, true},
+		{filepath.Join(t.TempDir(), "hosts"), false},
+	}
+
+	for _, tt := range tests {
+		if got := NewManager(tt.path).IsSystem(); got != tt.want {
+			t.Errorf("NewManager(%q).IsSystem() = %v, want %v", tt.path, got, tt.want)
+		}
+	}
+}
+
 func TestManagerUpsertSetsTimestamp(t *testing.T) {
 	mgr := newTestManager(t, originalHosts, 0644)
 	mustUpsert(t, mgr, Entry{Domain: "example.com", IPv4: "1.2.3.4"})

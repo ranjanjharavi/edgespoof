@@ -69,6 +69,12 @@ func NewManager(path string) *Manager {
 	return &Manager{Path: path}
 }
 
+// IsSystem reports whether m manages the OS hosts file.
+// Root checks, DNS cache flushes, and file mode checks apply only then
+func (m *Manager) IsSystem() bool {
+	return m.Path == DefaultHostsPath
+}
+
 // List returns managed entries in file order
 func (m *Manager) List() ([]Entry, error) {
 	content, err := os.ReadFile(m.Path)
@@ -80,9 +86,7 @@ func (m *Manager) List() ([]Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	lines := contentLines(sections.block)
-	entries := parseEntries(lines)
-	return entries, nil
+	return parseEntries(parseLines(sections.block)), nil
 }
 
 // Unmanaged returns lines outside the managed block that map domain.
@@ -97,7 +101,7 @@ func (m *Manager) Unmanaged(domain string) ([]Line, error) {
 	if _, err := parseFileContent(raw); err != nil {
 		return nil, err
 	}
-	return unmanagedLines(raw, domain), nil
+	return unmanagedLines(parseLines(raw), domain), nil
 }
 
 func upsertEntry(entries []Entry, incoming Entry) []Entry {
@@ -173,7 +177,7 @@ func (m *Manager) update(change func([]Entry) ([]Entry, bool)) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	entries := parseEntries(contentLines(sections.block))
+	entries := parseEntries(parseLines(sections.block))
 	entries, changed := change(entries)
 	if !changed {
 		return false, nil

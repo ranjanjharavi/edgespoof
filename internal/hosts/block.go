@@ -3,6 +3,8 @@ package hosts
 import (
 	"errors"
 	"fmt"
+	"net/netip"
+	"slices"
 	"strings"
 )
 
@@ -78,26 +80,69 @@ func contentLines(raw string) []string {
 	return strings.Split(normalized, "\n")
 }
 
+// hostsLine is a line with at least an IP field. Blank, comment, and marker lines are skipped
+type hostsLine struct {
+	number  int        // starts at 1
+	text    string     // trimmed
+	ip      string     // as written
+	addr    netip.Addr // zero when ip is invalid. IPv4-mapped IPv6 becomes IPv4
+	names   []string   // lowercase. Trailing dots stay: resolvers match names as written
+	comment string     // text after the first '#'
+	inBlock bool
+}
+
+// One parser for every hosts line reader. Marker lines toggle inBlock.
+// Marker errors come from parseFileContent
+func parseLines(raw string) []hostsLine {
+	var lines []hostsLine
+	inBlock := false
+
+	for i, text := range contentLines(raw) {
+		trimmed := strings.TrimSpace(text)
+		switch trimmed {
+		case FenceStart:
+			inBlock = true
+			continue
+		case FenceEnd:
+			inBlock = false
+			continue
+		}
+
+		hostPart, comment, _ := strings.Cut(trimmed, "#")
+		fields := strings.Fields(hostPart)
+		if len(fields) == 0 {
+			continue
+		}
+
+		// Invalid IPs keep a zero addr. doctor reports them
+		addr, _ := netip.ParseAddr(fields[0])
+		line := hostsLine{
+			number:  i + 1,
+			text:    trimmed,
+			ip:      fields[0],
+			addr:    addr.Unmap(),
+			comment: comment,
+			inBlock: inBlock,
+		}
+		for _, name := range fields[1:] {
+			line.names = append(line.names, strings.ToLower(name))
+		}
+		lines = append(lines, line)
+	}
+	return lines
+}
+
 // Merge address families without changing domain order
-func parseEntries(lines []string) []Entry {
+func parseEntries(lines []hostsLine) []Entry {
 	byDomain := make(map[string]*Entry)
 	var order []string
 
 	for _, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+		if len(line.names) == 0 {
 			continue
 		}
 
-		hostPart, comment, hasComment := strings.Cut(trimmed, "#")
-		hostFields := strings.Fields(hostPart)
-		if len(hostFields) < 2 {
-			continue
-		}
-
-		ip := hostFields[0]
-		domain := strings.ToLower(hostFields[1])
-
+		domain := line.names[0]
 		ent, exists := byDomain[domain]
 		if !exists {
 			ent = &Entry{Domain: domain}
@@ -105,15 +150,13 @@ func parseEntries(lines []string) []Entry {
 			order = append(order, domain)
 		}
 
-		if strings.Contains(ip, ":") {
-			ent.IPv6 = ip
+		if strings.Contains(line.ip, ":") {
+			ent.IPv6 = line.ip
 		} else {
-			ent.IPv4 = ip
+			ent.IPv4 = line.ip
 		}
 
-		if hasComment {
-			parseCommentMetadata(comment, ent)
-		}
+		parseCommentMetadata(line.comment, ent)
 	}
 
 	var result []Entry
@@ -149,44 +192,17 @@ func parseCommentMetadata(rawComment string, ent *Entry) {
 	}
 }
 
-// Expects valid block markers. Line numbers start at 1
-func unmanagedLines(raw, domain string) []Line {
+// Lines outside the block that map domain. Aliases count. Expects valid block markers
+func unmanagedLines(lines []hostsLine, domain string) []Line {
+	domain = strings.ToLower(domain)
+
 	var found []Line
-	inBlock := false
-
-	for i, line := range contentLines(raw) {
-		trimmed := strings.TrimSpace(line)
-		switch trimmed {
-		case FenceStart:
-			inBlock = true
-			continue
-		case FenceEnd:
-			inBlock = false
-			continue
+	for _, line := range lines {
+		if !line.inBlock && slices.Contains(line.names, domain) {
+			found = append(found, Line{Number: line.number, Text: line.text})
 		}
-
-		if inBlock || !mapsDomain(trimmed, domain) {
-			continue
-		}
-		found = append(found, Line{Number: i + 1, Text: trimmed})
 	}
 	return found
-}
-
-// Any hostname after the IP counts. Aliases included
-func mapsDomain(line, domain string) bool {
-	hostPart, _, _ := strings.Cut(line, "#")
-	fields := strings.Fields(hostPart)
-	if len(fields) < 2 {
-		return false
-	}
-
-	for _, name := range fields[1:] {
-		if strings.EqualFold(name, domain) {
-			return true
-		}
-	}
-	return false
 }
 
 func formatFileContent(sections fileSections, entries []Entry) string {

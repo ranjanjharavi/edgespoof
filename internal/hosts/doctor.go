@@ -40,14 +40,6 @@ func finding(severity Severity, line int, format string, args ...any) Finding {
 	return Finding{Severity: severity, Line: line, Message: fmt.Sprintf(format, args...)}
 }
 
-// Valid hosts line. Names are normalized. Invalid names are left out
-type hostLine struct {
-	number  int
-	addr    netip.Addr
-	names   []string
-	managed bool
-}
-
 // Doctor checks the hosts file. Read-only: no lock, no root, no DNS lookups.
 // File-wide findings come first, then findings by line
 func (m *Manager) Doctor() ([]Finding, error) {
@@ -58,7 +50,7 @@ func (m *Manager) Doctor() ([]Finding, error) {
 	findings := checkContent(string(content), runtime.GOOS)
 
 	// Custom hosts files are often user-owned test files
-	if m.Path == DefaultHostsPath {
+	if m.IsSystem() {
 		info, err := os.Stat(m.Path)
 		if err != nil {
 			return nil, err
@@ -80,78 +72,65 @@ func (m *Manager) Doctor() ([]Finding, error) {
 	return findings, nil
 }
 
+// One parse. Each check reads the same lines
 func checkContent(raw, goos string) []Finding {
 	var findings []Finding
+	lines := parseLines(raw)
 
-	sections, err := parseFileContent(raw)
-	if err != nil {
+	if _, err := parseFileContent(raw); err != nil {
 		findings = append(findings, finding(SeverityError, 0, "%v", err))
 	} else {
-		findings = append(findings, checkShadowedPins(raw, sections)...)
+		findings = append(findings, checkShadowedPins(lines)...)
 	}
 
-	lines, lineFindings := scanLines(raw)
+	valid, lineFindings := validateLines(lines)
 	findings = append(findings, lineFindings...)
-	findings = append(findings, checkBaseLines(lines, goos)...)
-	findings = append(findings, checkConflicts(lines)...)
+	findings = append(findings, checkBaseLines(valid, goos)...)
+	findings = append(findings, checkConflicts(valid)...)
 	if goos == "darwin" {
-		findings = append(findings, checkLocalNames(lines)...)
+		findings = append(findings, checkLocalNames(valid)...)
 	}
 	return findings
 }
 
-// Bad IPs, lines without names, and bad names become findings
-func scanLines(raw string) ([]hostLine, []Finding) {
-	var lines []hostLine
+// Reports bad IPs, lines without names, and bad names.
+// Returns lines with a valid IP and at least one name
+func validateLines(lines []hostsLine) ([]hostsLine, []Finding) {
+	var valid []hostsLine
 	var findings []Finding
-	inBlock := false
 
-	for i, text := range contentLines(raw) {
-		number := i + 1
-		switch strings.TrimSpace(text) {
-		case FenceStart:
-			inBlock = true
+	for _, line := range lines {
+		if !line.addr.IsValid() {
+			findings = append(findings, finding(SeverityError, line.number, "invalid IP %q", line.ip))
 			continue
-		case FenceEnd:
-			inBlock = false
+		}
+		if len(line.names) == 0 {
+			findings = append(findings, finding(SeverityError, line.number, "%s has no hostname", line.ip))
 			continue
 		}
 
-		hostPart, _, _ := strings.Cut(text, "#")
-		fields := strings.Fields(hostPart)
-		if len(fields) == 0 {
-			continue
-		}
-
-		addr, err := netip.ParseAddr(fields[0])
-		if err != nil {
-			findings = append(findings, finding(SeverityError, number, "invalid IP %q", fields[0]))
-			continue
-		}
-		if len(fields) == 1 {
-			findings = append(findings, finding(SeverityError, number, "%s has no hostname", fields[0]))
-			continue
-		}
-
-		line := hostLine{number: number, addr: addr.Unmap(), managed: inBlock}
-		for _, name := range fields[1:] {
-			normalized, err := hostname.Normalize(name)
-			if err != nil {
-				findings = append(findings, finding(SeverityWarn, number, "%v", err))
-				continue
+		for _, name := range line.names {
+			if _, err := hostname.Normalize(name); err != nil {
+				findings = append(findings, finding(SeverityWarn, line.number, "%v", err))
 			}
-			line.names = append(line.names, normalized)
 		}
-		lines = append(lines, line)
+		valid = append(valid, line)
 	}
-	return lines, findings
+	return valid, findings
 }
 
 // Same check as set. Expects valid block markers
-func checkShadowedPins(raw string, sections fileSections) []Finding {
+func checkShadowedPins(lines []hostsLine) []Finding {
+	var block []hostsLine
+	for _, line := range lines {
+		if line.inBlock {
+			block = append(block, line)
+		}
+	}
+
 	var findings []Finding
-	for _, entry := range parseEntries(contentLines(sections.block)) {
-		for _, line := range unmanagedLines(raw, entry.Domain) {
+	for _, entry := range parseEntries(block) {
+		for _, line := range unmanagedLines(lines, entry.Domain) {
 			findings = append(findings, finding(SeverityWarn, line.Number, "%s is pinned, but this line maps it outside the edgespoof block. It may override the pin", entry.Domain))
 		}
 	}
@@ -159,7 +138,7 @@ func checkShadowedPins(raw string, sections fileSections) []Finding {
 }
 
 // Many tools assume localhost resolves. macOS also expects broadcasthost
-func checkBaseLines(lines []hostLine, goos string) []Finding {
+func checkBaseLines(lines []hostsLine, goos string) []Finding {
 	required := []string{"127.0.0.1 localhost", "::1 localhost"}
 	if goos == "darwin" {
 		required = append(required, "255.255.255.255 broadcasthost")
@@ -175,7 +154,7 @@ func checkBaseLines(lines []hostLine, goos string) []Finding {
 	return findings
 }
 
-func hasMapping(lines []hostLine, addr netip.Addr, name string) bool {
+func hasMapping(lines []hostsLine, addr netip.Addr, name string) bool {
 	for _, line := range lines {
 		if line.addr == addr && slices.Contains(line.names, name) {
 			return true
@@ -187,7 +166,7 @@ func hasMapping(lines []hostLine, addr netip.Addr, name string) bool {
 // Same name and family, different IPs. Only unmanaged lines.
 // checkShadowedPins covers clashes with pins.
 // localhost is skipped. Old macOS defaults map it to both ::1 and fe80::1%lo0
-func checkConflicts(lines []hostLine) []Finding {
+func checkConflicts(lines []hostsLine) []Finding {
 	type key struct {
 		name string
 		ipv6 bool
@@ -200,7 +179,7 @@ func checkConflicts(lines []hostLine) []Finding {
 	uses := make(map[key][]use)
 	var order []key
 	for _, line := range lines {
-		if line.managed {
+		if line.inBlock {
 			continue
 		}
 
@@ -242,7 +221,7 @@ func checkConflicts(lines []hostLine) []Finding {
 }
 
 // macOS asks mDNS for a missing address family of .local names. Lookups stall for seconds
-func checkLocalNames(lines []hostLine) []Finding {
+func checkLocalNames(lines []hostsLine) []Finding {
 	firstIPv4 := make(map[string]int)
 	hasIPv6 := make(map[string]bool)
 	var order []string

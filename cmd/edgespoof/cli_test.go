@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/ranjanjharavi/edgespoof/internal/hosts"
 )
 
 func TestParseCommand(t *testing.T) {
@@ -94,12 +96,12 @@ func TestParseCommandErrors(t *testing.T) {
 	}
 }
 
-// Root check must run before any lookup or write
+// Root check must run before any lookup or write.
+// EDGESPOOF_HOSTS_PATH=/etc/hosts still counts as the system file
 func TestRunRequiresRootForSystemHosts(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("running as root. Test would touch /etc/hosts")
 	}
-	t.Setenv("EDGESPOOF_HOSTS_PATH", "")
 	// No dig. A skipped root check fails with "dig not found" instead
 	t.Setenv("PATH", t.TempDir())
 
@@ -110,10 +112,14 @@ func TestRunRequiresRootForSystemHosts(t *testing.T) {
 		{"refresh"},
 		{"clear"},
 	}
-	for _, args := range commands {
-		err := run(args)
-		if err == nil || !strings.Contains(err.Error(), "requires root privileges") {
-			t.Errorf("run(%q) error = %v, want root privileges error", args, err)
+	for _, hostsPath := range []string{"", hosts.DefaultHostsPath} {
+		t.Setenv("EDGESPOOF_HOSTS_PATH", hostsPath)
+
+		for _, args := range commands {
+			err := run(args)
+			if err == nil || !strings.Contains(err.Error(), "requires root privileges") {
+				t.Errorf("EDGESPOOF_HOSTS_PATH=%q run(%q) error = %v, want root privileges error", hostsPath, args, err)
+			}
 		}
 	}
 }

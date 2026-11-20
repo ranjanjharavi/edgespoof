@@ -74,7 +74,7 @@ func (m *manualIPs) Set(value string) error {
 }
 
 // No DNS lookup. The given addresses become the pin
-func runManualSet(cmd command, mgr *hosts.Manager, customHosts bool) error {
+func runManualSet(cmd command, mgr *hosts.Manager) error {
 	entry := hosts.Entry{
 		Domain: cmd.domain,
 		IPv4:   cmd.ips.ipv4,
@@ -86,7 +86,7 @@ func runManualSet(cmd command, mgr *hosts.Manager, customHosts bool) error {
 	}
 
 	message := fmt.Sprintf("Pinned %s to %s", cmd.domain, cmd.ips.String())
-	reportHostsUpdate(message, customHosts)
+	reportHostsUpdate(mgr, message)
 	reportUnmanaged(mgr, cmd.domain)
 	return nil
 }

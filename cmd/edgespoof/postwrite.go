@@ -5,9 +5,10 @@ import (
 	"github.com/ranjanjharavi/edgespoof/internal/system"
 )
 
-func reportHostsUpdate(message string, customHosts bool) {
+// Custom hosts files skip the OS DNS cache flush
+func reportHostsUpdate(mgr *hosts.Manager, message string) {
 	printSuccess(message)
-	if customHosts {
+	if !mgr.IsSystem() {
 		return
 	}
 
