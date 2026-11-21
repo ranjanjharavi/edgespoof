@@ -80,21 +80,28 @@ func contentLines(raw string) []string {
 	return strings.Split(normalized, "\n")
 }
 
-// hostsLine is a line with at least an IP field. Blank, comment, and marker lines are skipped
-type hostsLine struct {
-	number  int        // starts at 1
-	text    string     // trimmed
-	ip      string     // as written
-	addr    netip.Addr // zero when ip is invalid. IPv4-mapped IPv6 becomes IPv4
-	names   []string   // lowercase. Trailing dots stay: resolvers match names as written
-	comment string     // text after the first '#'
-	inBlock bool
+// Line is a hosts file line with at least an IP field
+type Line struct {
+	Number  int        // starts at 1
+	Text    string     // trimmed
+	IP      string     // as written
+	Addr    netip.Addr // zero when IP is invalid. IPv4-mapped IPv6 becomes IPv4
+	Names   []string   // lowercase. Trailing dots stay: resolvers match names as written
+	Comment string     // text after the first '#'
+	InBlock bool       // between the edgespoof markers
 }
 
-// One parser for every hosts line reader. Marker lines toggle inBlock.
-// Marker errors come from parseFileContent
-func parseLines(raw string) []hostsLine {
-	var lines []hostsLine
+// ValidateBlock reports broken edgespoof markers. Reads and writes refuse such files
+func ValidateBlock(raw string) error {
+	_, err := parseFileContent(raw)
+	return err
+}
+
+// ParseLines is the one parser for every hosts line reader.
+// Blank, comment, and marker lines are skipped. Marker lines toggle InBlock.
+// Marker errors come from ValidateBlock
+func ParseLines(raw string) []Line {
+	var lines []Line
 	inBlock := false
 
 	for i, text := range contentLines(raw) {
@@ -114,35 +121,36 @@ func parseLines(raw string) []hostsLine {
 			continue
 		}
 
-		// Invalid IPs keep a zero addr. doctor reports them
+		// Invalid IPs keep a zero Addr. doctor reports them
 		addr, _ := netip.ParseAddr(fields[0])
-		line := hostsLine{
-			number:  i + 1,
-			text:    trimmed,
-			ip:      fields[0],
-			addr:    addr.Unmap(),
-			comment: comment,
-			inBlock: inBlock,
+		line := Line{
+			Number:  i + 1,
+			Text:    trimmed,
+			IP:      fields[0],
+			Addr:    addr.Unmap(),
+			Comment: comment,
+			InBlock: inBlock,
 		}
 		for _, name := range fields[1:] {
-			line.names = append(line.names, strings.ToLower(name))
+			line.Names = append(line.Names, strings.ToLower(name))
 		}
 		lines = append(lines, line)
 	}
 	return lines
 }
 
-// Merge address families without changing domain order
-func parseEntries(lines []hostsLine) []Entry {
+// ParseEntries turns block lines into pins. The first name is the domain.
+// Address families merge without changing domain order
+func ParseEntries(lines []Line) []Entry {
 	byDomain := make(map[string]*Entry)
 	var order []string
 
 	for _, line := range lines {
-		if len(line.names) == 0 {
+		if len(line.Names) == 0 {
 			continue
 		}
 
-		domain := line.names[0]
+		domain := line.Names[0]
 		ent, exists := byDomain[domain]
 		if !exists {
 			ent = &Entry{Domain: domain}
@@ -150,13 +158,13 @@ func parseEntries(lines []hostsLine) []Entry {
 			order = append(order, domain)
 		}
 
-		if strings.Contains(line.ip, ":") {
-			ent.IPv6 = line.ip
+		if strings.Contains(line.IP, ":") {
+			ent.IPv6 = line.IP
 		} else {
-			ent.IPv4 = line.ip
+			ent.IPv4 = line.IP
 		}
 
-		parseCommentMetadata(line.comment, ent)
+		parseCommentMetadata(line.Comment, ent)
 	}
 
 	var result []Entry
@@ -192,14 +200,15 @@ func parseCommentMetadata(rawComment string, ent *Entry) {
 	}
 }
 
-// Lines outside the block that map domain. Aliases count. Expects valid block markers
-func unmanagedLines(lines []hostsLine, domain string) []Line {
+// UnmanagedLines returns lines outside the block that map domain. Aliases count.
+// These lines can override a pin. Expects valid block markers
+func UnmanagedLines(lines []Line, domain string) []Line {
 	domain = strings.ToLower(domain)
 
 	var found []Line
 	for _, line := range lines {
-		if !line.inBlock && slices.Contains(line.names, domain) {
-			found = append(found, Line{Number: line.number, Text: line.text})
+		if !line.InBlock && slices.Contains(line.Names, domain) {
+			found = append(found, line)
 		}
 	}
 	return found

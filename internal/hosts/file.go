@@ -11,6 +11,11 @@ import (
 // Temp files live next to the hosts file. Rename needs the same file system
 const tempFilePattern = ".hosts.edgespoof.*"
 
+// LeftoverTempFiles lists temp files from interrupted writes. Writes remove their own on return
+func (m *Manager) LeftoverTempFiles() ([]string, error) {
+	return filepath.Glob(filepath.Join(filepath.Dir(m.Path), tempFilePattern))
+}
+
 func (m *Manager) lockFile() (*os.File, error) {
 	lock, err := os.OpenFile(m.Path+".edgespoof.lock", os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {

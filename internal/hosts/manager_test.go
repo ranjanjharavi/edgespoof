@@ -255,11 +255,11 @@ func TestManagerUnmanaged(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Unmanaged error: %v", err)
 	}
-	want := []Line{
+	want := []lineRef{
 		{Number: 3, Text: "1.1.1.1 example.com"},
 		{Number: 8, Text: "2.2.2.2 example.com"},
 	}
-	if !slices.Equal(got, want) {
+	if !slices.Equal(lineRefs(got), want) {
 		t.Errorf("Unmanaged\n got %+v\nwant %+v", got, want)
 	}
 }

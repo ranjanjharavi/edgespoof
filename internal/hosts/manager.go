@@ -54,12 +54,6 @@ type Entry struct {
 	UpdatedAt   string
 }
 
-// Line is a hosts file line outside the managed block
-type Line struct {
-	Number int
-	Text   string
-}
-
 // NewManager uses /etc/hosts when path is empty
 func NewManager(path string) *Manager {
 	if path == "" {
@@ -86,11 +80,10 @@ func (m *Manager) List() ([]Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	return parseEntries(parseLines(sections.block)), nil
+	return ParseEntries(ParseLines(sections.block)), nil
 }
 
-// Unmanaged returns lines outside the managed block that map domain.
-// These lines can override a pin
+// Unmanaged reads the file and returns UnmanagedLines for domain
 func (m *Manager) Unmanaged(domain string) ([]Line, error) {
 	content, err := os.ReadFile(m.Path)
 	if err != nil {
@@ -98,10 +91,10 @@ func (m *Manager) Unmanaged(domain string) ([]Line, error) {
 	}
 
 	raw := string(content)
-	if _, err := parseFileContent(raw); err != nil {
+	if err := ValidateBlock(raw); err != nil {
 		return nil, err
 	}
-	return unmanagedLines(parseLines(raw), domain), nil
+	return UnmanagedLines(ParseLines(raw), domain), nil
 }
 
 func upsertEntry(entries []Entry, incoming Entry) []Entry {
@@ -177,7 +170,7 @@ func (m *Manager) update(change func([]Entry) ([]Entry, bool)) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	entries := parseEntries(parseLines(sections.block))
+	entries := ParseEntries(ParseLines(sections.block))
 	entries, changed := change(entries)
 	if !changed {
 		return false, nil

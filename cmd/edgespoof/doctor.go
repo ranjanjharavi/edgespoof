@@ -3,12 +3,13 @@ package main
 import (
 	"fmt"
 
+	"github.com/ranjanjharavi/edgespoof/internal/doctor"
 	"github.com/ranjanjharavi/edgespoof/internal/hosts"
 )
 
 // One line per finding. Errors fail the run, warnings do not
 func runDoctor(mgr *hosts.Manager) error {
-	findings, err := mgr.Doctor()
+	findings, err := doctor.Check(mgr)
 	if err != nil {
 		return fmt.Errorf("failed to check hosts file: %w", err)
 	}
@@ -20,7 +21,7 @@ func runDoctor(mgr *hosts.Manager) error {
 	errorCount := 0
 	for _, f := range findings {
 		printFinding(f)
-		if f.Severity == hosts.SeverityError {
+		if f.Severity == doctor.SeverityError {
 			errorCount++
 		}
 	}

@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/ranjanjharavi/edgespoof/internal/doctor"
 	"github.com/ranjanjharavi/edgespoof/internal/hosts"
 	"github.com/ranjanjharavi/edgespoof/internal/resolver"
 )
@@ -120,9 +121,9 @@ func printStatus(count int) {
 	fmt.Printf("[SPOOF:%d]\n", count)
 }
 
-func printFinding(f hosts.Finding) {
+func printFinding(f doctor.Finding) {
 	color := out.yellow
-	if f.Severity == hosts.SeverityError {
+	if f.Severity == doctor.SeverityError {
 		color = out.red
 	}
 

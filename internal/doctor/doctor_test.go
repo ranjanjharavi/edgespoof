@@ -1,4 +1,4 @@
-package hosts
+package doctor
 
 import (
 	"io/fs"
@@ -8,14 +8,25 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"github.com/ranjanjharavi/edgespoof/internal/hosts"
 )
 
 // Clean on macOS and Linux
 const healthyHosts = "127.0.0.1 localhost\n255.255.255.255 broadcasthost\n::1 localhost\n"
 
-const pinnedBlock = FenceStart + "\n" +
+const pinnedBlock = hosts.FenceStart + "\n" +
 	"5.6.7.8 example.com # edgespoof:target=|mode=manual|ts=2026-12-06T00:00:00Z\n" +
-	FenceEnd + "\n"
+	hosts.FenceEnd + "\n"
+
+func newTestManager(t *testing.T, content string, perm os.FileMode) *hosts.Manager {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "hosts")
+	if err := os.WriteFile(path, []byte(content), perm); err != nil {
+		t.Fatal(err)
+	}
+	return hosts.NewManager(path)
+}
 
 type wantFinding struct {
 	severity Severity
@@ -80,7 +91,7 @@ func TestCheckContent(t *testing.T) {
 		{"unmanaged line shadows pin", "1.2.3.4 example.com\n" + healthyHosts + pinnedBlock, "linux", []wantFinding{
 			{SeverityWarn, 1, "example.com is pinned"},
 		}},
-		{"broken markers still check lines", healthyHosts + FenceStart + "\n300.1.1.1 bad.example\n", "linux", []wantFinding{
+		{"broken markers still check lines", healthyHosts + hosts.FenceStart + "\n300.1.1.1 bad.example\n", "linux", []wantFinding{
 			{SeverityError, 0, "missing end marker"},
 			{SeverityError, 5, `invalid IP "300.1.1.1"`},
 		}},
@@ -135,16 +146,16 @@ func TestCheckFileInfo(t *testing.T) {
 }
 
 // Custom paths skip mode and owner checks. Test files belong to the test user
-func TestDoctor(t *testing.T) {
+func TestCheck(t *testing.T) {
 	mgr := newTestManager(t, healthyHosts+"300.1.1.1 bad.example\n", 0666)
 	leftover := filepath.Join(filepath.Dir(mgr.Path), ".hosts.edgespoof.123")
 	if err := os.WriteFile(leftover, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
 
-	findings, err := mgr.Doctor()
+	findings, err := Check(mgr)
 	if err != nil {
-		t.Fatalf("Doctor error: %v", err)
+		t.Fatalf("Check error: %v", err)
 	}
 
 	assertFindings(t, findings, []wantFinding{
@@ -156,9 +167,9 @@ func TestDoctor(t *testing.T) {
 	}
 }
 
-func TestDoctorMissingFile(t *testing.T) {
-	mgr := NewManager(filepath.Join(t.TempDir(), "missing"))
-	if _, err := mgr.Doctor(); err == nil {
-		t.Error("Doctor on missing file: want error")
+func TestCheckMissingFile(t *testing.T) {
+	mgr := hosts.NewManager(filepath.Join(t.TempDir(), "missing"))
+	if _, err := Check(mgr); err == nil {
+		t.Error("Check on missing file: want error")
 	}
 }

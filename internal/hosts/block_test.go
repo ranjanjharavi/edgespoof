@@ -1,10 +1,31 @@
 package hosts
 
 import (
+	"net/netip"
 	"slices"
 	"strings"
 	"testing"
 )
+
+// Line holds a slice. Compare field by field
+func sameLine(a, b Line) bool {
+	return a.Number == b.Number && a.Text == b.Text && a.IP == b.IP && a.Addr == b.Addr &&
+		slices.Equal(a.Names, b.Names) && a.Comment == b.Comment && a.InBlock == b.InBlock
+}
+
+// Number and Text identify a line in expectations
+type lineRef struct {
+	Number int
+	Text   string
+}
+
+func lineRefs(lines []Line) []lineRef {
+	var refs []lineRef
+	for _, line := range lines {
+		refs = append(refs, lineRef{Number: line.Number, Text: line.Text})
+	}
+	return refs
+}
 
 func TestParseFileContent(t *testing.T) {
 	tests := []struct {
@@ -108,31 +129,42 @@ func TestParseLines(t *testing.T) {
 		FenceEnd + "\r\n" +
 		"  10.0.0.2  \r\n"
 
-	got := parseLines(raw)
-	want := []hostsLine{
-		{number: 1, text: "127.0.0.1\tLocalHost  # base", ip: "127.0.0.1", names: []string{"localhost"}, comment: " base"},
-		{number: 4, text: "bad-ip Example.COM.", ip: "bad-ip", names: []string{"example.com."}},
-		{number: 6, text: "::ffff:10.0.0.1 pinned.test # edgespoof:mode=manual", ip: "::ffff:10.0.0.1", names: []string{"pinned.test"}, comment: " edgespoof:mode=manual", inBlock: true},
-		{number: 8, text: "10.0.0.2", ip: "10.0.0.2"},
+	got := ParseLines(raw)
+	want := []Line{
+		{
+			Number:  1,
+			Text:    "127.0.0.1\tLocalHost  # base",
+			IP:      "127.0.0.1",
+			Addr:    netip.MustParseAddr("127.0.0.1"),
+			Names:   []string{"localhost"},
+			Comment: " base",
+		},
+		// Invalid IP keeps a zero Addr. Trailing dot stays
+		{Number: 4, Text: "bad-ip Example.COM.", IP: "bad-ip", Names: []string{"example.com."}},
+		// IPv4-mapped IPv6 becomes IPv4
+		{
+			Number:  6,
+			Text:    "::ffff:10.0.0.1 pinned.test # edgespoof:mode=manual",
+			IP:      "::ffff:10.0.0.1",
+			Addr:    netip.MustParseAddr("10.0.0.1"),
+			Names:   []string{"pinned.test"},
+			Comment: " edgespoof:mode=manual",
+			InBlock: true,
+		},
+		{Number: 8, Text: "10.0.0.2", IP: "10.0.0.2", Addr: netip.MustParseAddr("10.0.0.2")},
 	}
 
-	if len(got) != len(want) {
-		t.Fatalf("parseLines returned %d lines, want %d\n got %+v", len(got), len(want), got)
+	if !slices.EqualFunc(got, want, sameLine) {
+		t.Errorf("ParseLines\n got %+v\nwant %+v", got, want)
 	}
-	for i := range want {
-		g, w := got[i], want[i]
-		same := g.number == w.number && g.text == w.text && g.ip == w.ip &&
-			slices.Equal(g.names, w.names) && g.comment == w.comment && g.inBlock == w.inBlock
-		if !same {
-			t.Errorf("line %d\n got %+v\nwant %+v", i, g, w)
-		}
-	}
+}
 
-	if got[1].addr.IsValid() {
-		t.Errorf("addr for %q = %v, want zero", got[1].ip, got[1].addr)
+func TestValidateBlock(t *testing.T) {
+	if err := ValidateBlock("127.0.0.1 localhost\n" + FenceStart + "\n" + FenceEnd + "\n"); err != nil {
+		t.Errorf("ValidateBlock(valid block) error: %v", err)
 	}
-	if addr := got[2].addr; !addr.Is4() || addr.String() != "10.0.0.1" {
-		t.Errorf("addr for %q = %v, want unmapped 10.0.0.1", got[2].ip, addr)
+	if err := ValidateBlock(FenceStart + "\n"); err == nil || !strings.Contains(err.Error(), "missing end marker") {
+		t.Errorf("ValidateBlock(no end marker) error = %v, want missing end marker", err)
 	}
 }
 
@@ -164,9 +196,9 @@ func TestParseEntries(t *testing.T) {
 		{Domain: "odd.com", IPv4: "6.6.6.6"},
 	}
 
-	got := parseEntries(parseLines(strings.Join(lines, "\n")))
+	got := ParseEntries(ParseLines(strings.Join(lines, "\n")))
 	if !slices.Equal(got, want) {
-		t.Errorf("parseEntries\n got %+v\nwant %+v", got, want)
+		t.Errorf("ParseEntries\n got %+v\nwant %+v", got, want)
 	}
 }
 
@@ -174,7 +206,7 @@ func TestUnmanagedLines(t *testing.T) {
 	tests := []struct {
 		name string
 		raw  string
-		want []Line
+		want []lineRef
 	}{
 		{
 			name: "no match",
@@ -192,7 +224,7 @@ func TestUnmanagedLines(t *testing.T) {
 				"5.5.5.5 example.com # edgespoof:target=e1.a.akamaiedge.net|mode=edge|ts=2026-11-07T05:00:00Z\n" +
 				FenceEnd + "\n" +
 				"  6.6.6.6\tfoo.com example.com  \n",
-			want: []Line{
+			want: []lineRef{
 				{Number: 2, Text: "1.1.1.1 Example.com"},
 				{Number: 9, Text: "6.6.6.6\tfoo.com example.com"},
 			},
@@ -200,7 +232,7 @@ func TestUnmanagedLines(t *testing.T) {
 		{
 			name: "crlf line endings",
 			raw:  "127.0.0.1 localhost\r\n::1 example.com\r\n",
-			want: []Line{{Number: 2, Text: "::1 example.com"}},
+			want: []lineRef{{Number: 2, Text: "::1 example.com"}},
 		},
 		{
 			name: "trailing dot is another name",
@@ -211,9 +243,9 @@ func TestUnmanagedLines(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := unmanagedLines(parseLines(tt.raw), "example.com")
-			if !slices.Equal(got, tt.want) {
-				t.Errorf("unmanagedLines\n got %+v\nwant %+v", got, tt.want)
+			got := UnmanagedLines(ParseLines(tt.raw), "example.com")
+			if !slices.Equal(lineRefs(got), tt.want) {
+				t.Errorf("UnmanagedLines\n got %+v\nwant %+v", got, tt.want)
 			}
 		})
 	}
@@ -255,7 +287,7 @@ func TestFormatFileContentRoundTrip(t *testing.T) {
 		t.Errorf("content before block = %q, want %q", reparsed.before, original)
 	}
 
-	got := parseEntries(parseLines(reparsed.block))
+	got := ParseEntries(ParseLines(reparsed.block))
 	if !slices.Equal(got, entries) {
 		t.Errorf("round trip entries\n got %+v\nwant %+v", got, entries)
 	}
