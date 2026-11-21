@@ -6,11 +6,22 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/ranjanjharavi/edgespoof/internal/hostname"
 	"github.com/ranjanjharavi/edgespoof/internal/hosts"
 )
+
+// Public commands. A new name here needs a line in printUsage, completion.zsh, and README.
+// TestCompletionListsAllCommands checks completion.zsh
+var commands = []string{
+	"resolve", "set", "unset", "refresh", "list", "status", "clear",
+	"doctor", "completion", "help", "version",
+}
+
+// Hidden. Used by the completion script
+const domainsCommand = "__domains"
 
 type command struct {
 	name    string
@@ -35,11 +46,11 @@ func parseCommand(args []string) (command, error) {
 		cmd.name = "help"
 	case "--version":
 		cmd.name = "version"
-	case "resolve", "set", "unset", "refresh", "list", "status", "clear", "doctor", "completion", "help", "version":
-	case "__domains":
-		// Hidden. Used by the completion script
+	case domainsCommand:
 	default:
-		return command{}, fmt.Errorf("unknown command %q. Run 'edgespoof help' for usage", args[0])
+		if !slices.Contains(commands, cmd.name) {
+			return command{}, fmt.Errorf("unknown command %q. Run 'edgespoof help' for usage", args[0])
+		}
 	}
 
 	var local bool
@@ -203,7 +214,7 @@ func run(args []string) error {
 	case "completion":
 		fmt.Print(zshCompletion)
 
-	case "__domains":
+	case domainsCommand:
 		return printPinnedDomains(os.Stdout, mgr)
 
 	case "help":

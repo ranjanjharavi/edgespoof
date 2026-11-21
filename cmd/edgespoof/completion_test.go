@@ -36,6 +36,20 @@ func TestPrintPinnedDomains(t *testing.T) {
 	}
 }
 
+// Guards against drift. A new command in commands needs a completion entry
+func TestCompletionListsAllCommands(t *testing.T) {
+	for _, name := range commands {
+		entry := "'" + name + ":"
+		if !strings.Contains(zshCompletion, entry) {
+			t.Errorf("completion.zsh has no %s entry for command %q", entry, name)
+		}
+	}
+
+	if !strings.Contains(zshCompletion, " "+domainsCommand+" ") {
+		t.Errorf("completion.zsh does not call hidden command %q", domainsCommand)
+	}
+}
+
 func TestZshCompletionParses(t *testing.T) {
 	zsh, err := exec.LookPath("zsh")
 	if err != nil {
