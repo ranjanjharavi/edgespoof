@@ -16,14 +16,14 @@ func TestParseAnswer(t *testing.T) {
 		output     string
 		recordType string
 		wantCNAMEs []string
-		wantIP     string
+		wantIPs    []string
 	}{
 		{
-			name:       "cname chain then first address",
+			name:       "cname chain then all addresses",
 			output:     "www.example.com.edgekey.net.\ne1.a.akamaiedge.net.\n23.50.61.48\n23.50.61.49\n",
 			recordType: "A",
 			wantCNAMEs: []string{"www.example.com.edgekey.net.", "e1.a.akamaiedge.net."},
-			wantIP:     "23.50.61.48",
+			wantIPs:    []string{"23.50.61.48", "23.50.61.49"},
 		},
 		{
 			name:       "empty output",
@@ -34,25 +34,25 @@ func TestParseAnswer(t *testing.T) {
 			name:       "blank lines and padding",
 			output:     "  \n 1.2.3.4 \n\n",
 			recordType: "A",
-			wantIP:     "1.2.3.4",
+			wantIPs:    []string{"1.2.3.4"},
 		},
 		{
 			name:       "A skips IPv6",
 			output:     "2606:4700::1\n1.2.3.4\n",
 			recordType: "A",
-			wantIP:     "1.2.3.4",
+			wantIPs:    []string{"1.2.3.4"},
 		},
 		{
 			name:       "AAAA skips IPv4",
 			output:     "1.2.3.4\n2606:4700::1\n",
 			recordType: "AAAA",
-			wantIP:     "2606:4700::1",
+			wantIPs:    []string{"2606:4700::1"},
 		},
 		{
 			name:       "A unmaps IPv4-mapped IPv6",
 			output:     "::ffff:1.2.3.4\n",
 			recordType: "A",
-			wantIP:     "1.2.3.4",
+			wantIPs:    []string{"1.2.3.4"},
 		},
 		{
 			name:       "AAAA skips IPv4-mapped IPv6",
@@ -63,13 +63,13 @@ func TestParseAnswer(t *testing.T) {
 			name:       "AAAA skips zoned address",
 			output:     "fe80::1%en0\n2606:4700::1\n",
 			recordType: "AAAA",
-			wantIP:     "2606:4700::1",
+			wantIPs:    []string{"2606:4700::1"},
 		},
 		{
 			name:       "AAAA compacts address",
 			output:     "2606:4700:0:0:0:0:0:1\n",
 			recordType: "AAAA",
-			wantIP:     "2606:4700::1",
+			wantIPs:    []string{"2606:4700::1"},
 		},
 		{
 			name:       "skips dig comment lines",
@@ -84,8 +84,8 @@ func TestParseAnswer(t *testing.T) {
 			if !slices.Equal(got.cnames, tt.wantCNAMEs) {
 				t.Errorf("cnames = %q, want %q", got.cnames, tt.wantCNAMEs)
 			}
-			if got.ip != tt.wantIP {
-				t.Errorf("ip = %q, want %q", got.ip, tt.wantIP)
+			if !slices.Equal(got.ips, tt.wantIPs) {
+				t.Errorf("ips = %q, want %q", got.ips, tt.wantIPs)
 			}
 		})
 	}

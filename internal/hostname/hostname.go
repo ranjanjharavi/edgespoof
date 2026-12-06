@@ -1,4 +1,5 @@
-package main
+// Package hostname validates DNS host names. Shared by CLI arguments and hosts file checks
+package hostname
 
 import (
 	"errors"
@@ -11,8 +12,9 @@ const (
 	maxLabelLength  = 63
 )
 
-// Hostname rules: letters, digits, and '-' per label. Labels join with '.'
-func normalizeDomain(domain string) (string, error) {
+// Normalize lowercases a name and drops one trailing dot.
+// Rules: letters, digits, and '-' per label. Labels join with '.'
+func Normalize(domain string) (string, error) {
 	name := strings.TrimSuffix(domain, ".")
 	if name == "" {
 		return "", errors.New("domain must not be empty")

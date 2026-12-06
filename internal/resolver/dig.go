@@ -19,7 +19,16 @@ const (
 
 type dnsAnswer struct {
 	cnames []string
-	ip     string
+	// Valid addresses of the record family. Answer order
+	ips []string
+}
+
+// First answer wins the pin. Empty when no address came back
+func (a dnsAnswer) firstIP() string {
+	if len(a.ips) == 0 {
+		return ""
+	}
+	return a.ips[0]
 }
 
 func checkDig() error {
@@ -75,7 +84,7 @@ func lookup(ctx context.Context, name, recordType string) (dnsAnswer, error) {
 	return parseAnswer(output, recordType), nil
 }
 
-// CNAME lines end with '.'. First valid address of the record family wins
+// CNAME lines end with '.'. Every valid address of the record family stays
 func parseAnswer(output, recordType string) dnsAnswer {
 	var answer dnsAnswer
 	for _, line := range strings.Split(output, "\n") {
@@ -87,10 +96,6 @@ func parseAnswer(output, recordType string) dnsAnswer {
 			answer.cnames = append(answer.cnames, line)
 			continue
 		}
-		if answer.ip != "" {
-			continue
-		}
-
 		address, err := netip.ParseAddr(line)
 		if err != nil {
 			continue
@@ -107,7 +112,7 @@ func parseAnswer(output, recordType string) dnsAnswer {
 			continue
 		}
 
-		answer.ip = address.String()
+		answer.ips = append(answer.ips, address.String())
 	}
 
 	return answer

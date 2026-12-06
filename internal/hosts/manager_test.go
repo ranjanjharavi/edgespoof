@@ -54,6 +54,23 @@ func TestNewManagerDefaultPath(t *testing.T) {
 	}
 }
 
+func TestManagerIsSystem(t *testing.T) {
+	tests := []struct {
+		path string
+		want bool
+	}{
+		{"", true},
+		{DefaultHostsPath, true},
+		{filepath.Join(t.TempDir(), "hosts"), false},
+	}
+
+	for _, tt := range tests {
+		if got := NewManager(tt.path).IsSystem(); got != tt.want {
+			t.Errorf("NewManager(%q).IsSystem() = %v, want %v", tt.path, got, tt.want)
+		}
+	}
+}
+
 func TestManagerUpsertSetsTimestamp(t *testing.T) {
 	mgr := newTestManager(t, originalHosts, 0644)
 	mustUpsert(t, mgr, Entry{Domain: "example.com", IPv4: "1.2.3.4"})
@@ -88,12 +105,25 @@ func TestManagerUpsertReplacesInPlace(t *testing.T) {
 	mgr := newTestManager(t, originalHosts, 0644)
 	first := Entry{Domain: "a.com", IPv4: "1.1.1.1", UpdatedAt: "2026-11-07T05:00:00Z"}
 	second := Entry{Domain: "b.com", IPv4: "2.2.2.2", UpdatedAt: "2026-11-07T05:00:00Z"}
-	replaced := Entry{Domain: "a.com", IPv4: "3.3.3.3", Staging: true, UpdatedAt: "2026-11-07T06:00:00Z"}
+	replaced := Entry{Domain: "a.com", IPv4: "3.3.3.3", Mode: ModeStaging, UpdatedAt: "2026-11-07T06:00:00Z"}
 
 	mustUpsert(t, mgr, first)
 	mustUpsert(t, mgr, second)
 	mustUpsert(t, mgr, replaced)
 
+	assertEntries(t, mgr, []Entry{replaced, second})
+}
+
+func TestManagerUpsertMany(t *testing.T) {
+	mgr := newTestManager(t, originalHosts, 0644)
+	first := Entry{Domain: "a.com", IPv4: "1.1.1.1", UpdatedAt: "2026-11-07T05:00:00Z"}
+	second := Entry{Domain: "b.com", IPv4: "2.2.2.2", UpdatedAt: "2026-11-07T05:00:00Z"}
+	mustUpsert(t, mgr, first)
+
+	replaced := Entry{Domain: "a.com", IPv4: "3.3.3.3", UpdatedAt: "2026-11-07T06:00:00Z"}
+	if err := mgr.Upsert(replaced, second); err != nil {
+		t.Fatalf("Upsert error: %v", err)
+	}
 	assertEntries(t, mgr, []Entry{replaced, second})
 }
 
@@ -208,6 +238,37 @@ func TestManagerBrokenBlockLeavesFileAlone(t *testing.T) {
 	}
 	if got := readHosts(t, mgr); got != broken {
 		t.Errorf("hosts file changed\n got %q\nwant %q", got, broken)
+	}
+}
+
+// Lines after the block shift when the block grows
+func TestManagerUnmanaged(t *testing.T) {
+	content := originalHosts +
+		"1.1.1.1 example.com\n" +
+		FenceStart + "\n" +
+		FenceEnd + "\n" +
+		"2.2.2.2 example.com\n"
+	mgr := newTestManager(t, content, 0644)
+	mustUpsert(t, mgr, Entry{Domain: "example.com", IPv4: "1.2.3.4", IPv6: "2606:4700::1"})
+
+	got, err := mgr.Unmanaged("example.com")
+	if err != nil {
+		t.Fatalf("Unmanaged error: %v", err)
+	}
+	want := []lineRef{
+		{Number: 3, Text: "1.1.1.1 example.com"},
+		{Number: 8, Text: "2.2.2.2 example.com"},
+	}
+	if !slices.Equal(lineRefs(got), want) {
+		t.Errorf("Unmanaged\n got %+v\nwant %+v", got, want)
+	}
+}
+
+func TestManagerUnmanagedBrokenBlock(t *testing.T) {
+	mgr := newTestManager(t, originalHosts+FenceStart+"\n", 0644)
+
+	if _, err := mgr.Unmanaged("example.com"); err == nil {
+		t.Error("Unmanaged error = nil, want missing end marker error")
 	}
 }
 
