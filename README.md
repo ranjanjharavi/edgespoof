@@ -5,16 +5,31 @@ Find CDN edge IPs. Pin domains in `/etc/hosts`. Switch to Akamai staging when ne
 ## Need
 
 - macOS or Linux
-- Go 1.22+
 - `dig` in `$PATH` (`dnsutils` or `bind-tools`)
 - `sudo` for changes to `/etc/hosts`
+- Go 1.22+ for `go install` or source builds
 
-## Build
+## Install
 
 ```zsh
+# Prebuilt binary. Apple Silicon Macs only
+curl -fsSL https://github.com/ranjanjharavi/edgespoof/releases/latest/download/edgespoof.tar.gz | tar -xz edgespoof
+sudo install -m 0755 edgespoof /usr/local/bin/edgespoof
+
+# Go
+go install github.com/ranjanjharavi/edgespoof/cmd/edgespoof@latest
+
+# Source
 go build -ldflags="-s -w" -o edgespoof ./cmd/edgespoof
 sudo install -m 0755 edgespoof /usr/local/bin/edgespoof
 ```
+
+- Prebuilt binary: macOS on Apple Silicon (`arm64`) only. Intel Macs and Linux: `go install` or source.
+- `edgespoof.tar.gz` holds `edgespoof` and `LICENSE`.
+- Each release has `checksums.txt`. Check: download `edgespoof.tar.gz` and `checksums.txt`, then `shasum -a 256 -c checksums.txt`.
+- macOS blocks unsigned binaries from browser downloads. `curl` downloads run fine. Fix: `xattr -d com.apple.quarantine edgespoof`.
+- `go install` puts the binary in `$(go env GOPATH)/bin`. Linux `sudo` may skip that path (`secure_path`). Use `sudo "$(command -v edgespoof)"`.
+- `edgespoof version` prints the release tag. Source builds print the tag, a pseudo-version between tags, and `+dirty` with local changes. Go before 1.24 prints `(devel)`.
 
 ## Use
 
@@ -175,3 +190,7 @@ EDGESPOOF_HOSTS_PATH=/tmp/hosts edgespoof list
 ```zsh
 go test -race ./...
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
